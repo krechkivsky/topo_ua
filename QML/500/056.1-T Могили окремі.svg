@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="1.5mm"
+   height="2.8mm"
+   viewBox="0 0 1.5 2.8"
+   version="1.1"
+   id="svg1"
+   inkscape:version="1.4.3 (0d15f75, 2025-12-25)"
+   sodipodi:docname="056-T Могили окремі.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="mm"
+     showguides="true"
+     inkscape:zoom="45.072621"
+     inkscape:cx="1.1315073"
+     inkscape:cy="5.9348668"
+     inkscape:window-width="1280"
+     inkscape:window-height="747"
+     inkscape:window-x="-8"
+     inkscape:window-y="-8"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="layer1">
+    <sodipodi:guide
+       position="0.083016545,0.30120187"
+       orientation="1,0"
+       id="guide3"
+       inkscape:locked="false" />
+  </sodipodi:namedview>
+  <defs
+     id="defs1">
+    <inkscape:path-effect
+       effect="skeletal"
+       id="path-effect3"
+       is_visible="true"
+       lpeversion="1"
+       pattern="M 436.0404,75.396721"
+       copytype="single_stretched"
+       prop_scale="0.96360018"
+       scale_y_rel="false"
+       spacing="0"
+       normal_offset="0"
+       tang_offset="0"
+       prop_units="false"
+       vertical_pattern="false"
+       hide_knot="false"
+       fuse_tolerance="0" />
+    <inkscape:path-effect
+       effect="skeletal"
+       id="path-effect2"
+       is_visible="true"
+       lpeversion="1"
+       pattern="M 436.0404,75.396721"
+       copytype="single_stretched"
+       prop_scale="0.96360018"
+       scale_y_rel="false"
+       spacing="0"
+       normal_offset="0"
+       tang_offset="0"
+       prop_units="false"
+       vertical_pattern="false"
+       hide_knot="false"
+       fuse_tolerance="0" />
+    <inkscape:path-effect
+       effect="bspline"
+       id="path-effect1"
+       is_visible="true"
+       lpeversion="1.3"
+       weight="33.333333"
+       steps="2"
+       helper_size="0"
+       apply_no_weight="true"
+       apply_with_weight="true"
+       only_selected="false"
+       uniform="false" />
+  </defs>
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1">
+    <path
+       style="fill:#009100;stroke:#000000;stroke-width:0.117475;stroke-linejoin:bevel;stroke-opacity:0.5"
+       d="M 0.74714893,0.16603309 Z"
+       id="path1"
+       inkscape:path-effect="#path-effect1;#path-effect2"
+       inkscape:original-d="M 0.74714893,0.16603309 C 0.71394229,0.61432243 0.68073568,1.0626118 0.64752907,1.5109011" />
+    <path
+       style="fill:#000000;stroke:#000000;stroke-width:0.117;stroke-linejoin:miter;stroke-opacity:0.5;fill-opacity:1;stroke-dasharray:none"
+       d="M 0.73884726,0.00830165 Z"
+       id="path2"
+       inkscape:path-effect="#path-effect3"
+       inkscape:original-d="M 0.73884726,0.00830165 0.75545057,1.8678723" />
+    <rect
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linecap:square;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:0.5;paint-order:fill markers stroke"
+       id="rect3"
+       width="0.10792148"
+       height="1.8307589"
+       x="0.69763392"
+       y="0.010733152" />
+    <rect
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linecap:square;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:0.5;paint-order:fill markers stroke"
+       id="rect3-3"
+       width="0.10792148"
+       height="1.5067501"
+       x="2.6789379"
+       y="-1.5055529"
+       transform="rotate(90)" />
+    <rect
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linecap:square;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:0.5;paint-order:fill markers stroke"
+       id="rect3-3-5"
+       width="0.10792148"
+       height="0.79025406"
+       x="0.37023795"
+       y="-1.1389209"
+       transform="rotate(90)" />
+    <path
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0.105893;stroke-linecap:square;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1;paint-order:fill markers stroke"
+       d="M 0.76046111,1.7780501 C 1.4280321,2.6824405 1.4280321,2.6824405 1.4280321,2.6824405"
+       id="path3" />
+    <path
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0.105435;stroke-linecap:square;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1;paint-order:fill markers stroke"
+       d="M 0.73151492,1.7787093 C 0.06921158,2.6824 0.06921158,2.6824 0.06921158,2.6824"
+       id="path3-5" />
+  </g>
+</svg>
