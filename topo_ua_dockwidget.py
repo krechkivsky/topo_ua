@@ -53,10 +53,6 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             bar.addWidget(button, 0, QtCore.Qt.AlignmentFlag.AlignHCenter)
             page = QtWidgets.QWidget()
             page_layout = QtWidgets.QVBoxLayout(page)
-            heading = QtWidgets.QLabel(title, page)
-            heading.setWordWrap(True)
-            heading.setStyleSheet('font-weight: 600; font-size: 14px;')
-            page_layout.addWidget(heading)
             page_layout.addStretch(1)
             self._buttons[key] = button
             self._pages[key] = page
@@ -68,9 +64,6 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._buttons['settings'] = settings_button
         settings_page = QtWidgets.QWidget()
         settings_layout = QtWidgets.QVBoxLayout(settings_page)
-        settings_heading = QtWidgets.QLabel('Налаштування', settings_page)
-        settings_heading.setStyleSheet('font-weight: 600; font-size: 14px;')
-        settings_layout.addWidget(settings_heading)
         settings_layout.addStretch(1)
         self._pages['settings'] = settings_page
         settings_button.clicked.connect(lambda: self.show_section('settings'))
