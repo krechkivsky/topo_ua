@@ -1,0 +1,12 @@
+[general]
+name=topo_ua
+qgisMinimumVersion=4.2.0
+description=Інтерфейс розділів топографічного плану
+version=0.1.0
+author=Topo UA
+email=
+about=Порожній інтерфейс плагіна topo_ua.
+category=Vector
+icon=images/icon.svg
+experimental=True
+deprecated=False

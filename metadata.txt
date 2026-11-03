@@ -1,0 +1,25 @@
+[general]
+name=topo_ua
+qgisMinimumVersion=4.2.0
+description=Creation of Ukrainian topographic maps (geodesy).
+version=0.1.1
+date=2026-11-02
+author=krechkivsky.dev@gmail.com
+email=krechkivsky.dev@gmail.com
+about=A comprehensive tool for Ukrainian surveyors, land management specialists, and architects. 
+    ---
+    Key features:
+    * Creation of Ukrainian topographic maps in accordance with the Order
+topographic survey at scales of 1:5000, 1:2000, 1:1000 and 1:500.
+    * Syntax and topology validation.
+    ---
+    Full documentation is available at the homepage link.
+tracker=https://github.com/krechkivsky/topo_ua/issues
+repository=https://github.com/krechkivsky/topo_ua
+tags=ukraine, land, cadastre, topo
+homepage=https://krechkivsky.github.io/topo_ua_docs/
+category=Vector
+icon=images/icon.svg
+experimental=False
+deprecated=False
+server=False

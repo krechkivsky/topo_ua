@@ -1,0 +1,46 @@
+from pathlib import Path
+
+from qgis.PyQt.QtGui import QIcon
+from qgis.PyQt.QtWidgets import QAction
+from qgis.PyQt.QtCore import Qt
+
+from .topo_ua_dockwidget import TopoUaDockWidget
+
+
+class TopoUa:
+    def __init__(self, iface):
+        self.iface = iface
+        self.plugin_dir = Path(__file__).parent
+        self.action = None
+        self.dockwidget = None
+
+    def initGui(self):
+        self.action = QAction(
+            QIcon(str(self.plugin_dir / 'images' / 'icon.svg')),
+            'topo_ua', self.iface.mainWindow())
+        self.action.triggered.connect(self.run)
+        self.iface.addPluginToMenu('&topo_ua', self.action)
+        self.iface.addToolBarIcon(self.action)
+
+    def unload(self):
+        if self.action:
+            self.iface.removePluginMenu('&topo_ua', self.action)
+            self.iface.removeToolBarIcon(self.action)
+            self.action = None
+        if self.dockwidget:
+            self.iface.removeDockWidget(self.dockwidget)
+            self.dockwidget.deleteLater()
+            self.dockwidget = None
+
+    def run(self):
+        if self.dockwidget is None:
+            self.dockwidget = TopoUaDockWidget(self.iface.mainWindow())
+            self.iface.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea,
+                                     self.dockwidget)
+        if self.dockwidget.isVisible():
+            self.dockwidget.hide()
+        else:
+            self.dockwidget.show()
+            if self.dockwidget.is_collapsed:
+                self.dockwidget.show_section(self.dockwidget.active_key)
+            self.dockwidget.raise_()
