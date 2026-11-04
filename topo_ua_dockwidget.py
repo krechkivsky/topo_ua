@@ -1,4 +1,5 @@
 from pathlib import Path
+from statistics import median
 from xml.etree import ElementTree
 
 from qgis.PyQt import QtCore, QtGui, QtWidgets
@@ -157,6 +158,60 @@ class _SvgGraphicsView(QtWidgets.QGraphicsView):
         super().leaveEvent(event)
 
 
+class _SvgPageNavigator(QtWidgets.QWidget):
+    page_changed = QtCore.pyqtSignal(int)
+
+    def __init__(self, page_count, parent=None):
+        super().__init__(parent)
+        self._buttons = []
+        self._previous = QtWidgets.QToolButton(self)
+        self._previous.setText('‹')
+        self._previous.setToolTip('Попередня сторінка')
+        self._next = QtWidgets.QToolButton(self)
+        self._next.setText('›')
+        self._next.setToolTip('Наступна сторінка')
+        self._counter = QtWidgets.QLabel(self)
+        self._counter.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+
+        layout = QtWidgets.QHBoxLayout(self)
+        layout.setContentsMargins(8, 4, 8, 4)
+        layout.setSpacing(3)
+        layout.addWidget(self._previous)
+        for index in range(page_count):
+            button = QtWidgets.QToolButton(self)
+            button.setText(str(index + 1))
+            button.setCheckable(True)
+            button.clicked.connect(
+                lambda checked=False, page_index=index:
+                self.page_changed.emit(page_index))
+            self._buttons.append(button)
+            layout.addWidget(button)
+        layout.addWidget(self._next)
+        layout.addWidget(self._counter)
+        self.setStyleSheet(
+            'QWidget { background-color: rgba(245, 245, 245, 220);'
+            ' border: 1px solid rgba(80, 80, 80, 150); border-radius: 6px; }'
+            'QToolButton { min-width: 24px; min-height: 24px; border: 0;'
+            ' border-radius: 3px; }'
+            'QToolButton:checked { background-color: #2878b8; color: white; }'
+        )
+        self._previous.clicked.connect(
+            lambda: self.page_changed.emit(self.current_index - 1))
+        self._next.clicked.connect(
+            lambda: self.page_changed.emit(self.current_index + 1))
+        self.current_index = 0
+        self.set_page(0)
+        self.setVisible(page_count > 1)
+
+    def set_page(self, index):
+        self.current_index = index
+        for button_index, button in enumerate(self._buttons):
+            button.setChecked(button_index == index)
+        self._previous.setEnabled(index > 0)
+        self._next.setEnabled(index < len(self._buttons) - 1)
+        self._counter.setText(f'{index + 1} / {len(self._buttons)}')
+
+
 class TopoUaDockWidget(QtWidgets.QDockWidget):
     def __init__(self, parent=None):
         super().__init__('Налаштування', parent)
@@ -172,7 +227,17 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._svg_debug_records = []
         self._svg_debug_hotspot = None
         self._svg_group_records = []
+        self._svg_recognition_cache = {}
+        self._svg_recognition_debug = {}
+        self._svg_viewers = {}
         self._active_group_id = None
+        self._active_group_key = None
+        self._svg_page_paths = []
+        self._svg_page_index = 0
+        self._svg_page_container = None
+        self._svg_page_layout = None
+        self._svg_graphics_view = None
+        self._svg_navigator = None
         self._section_title = 'Налаштування'
         self._debug_window = None
         self._debug_label = None
@@ -190,38 +255,40 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._pages = {}
         icons = Path(__file__).parent / 'images'
 
-        for key, title, icon in SECTIONS:
+        for section_number, (key, title, icon) in enumerate(SECTIONS, 1):
             button = self._make_button(title, icons / icon)
             bar.addWidget(button, 0, QtCore.Qt.AlignmentFlag.AlignHCenter)
             page = QtWidgets.QWidget()
             page_layout = QtWidgets.QVBoxLayout(page)
-            if key == 'geodetic_points':
-                svg_path = Path(__file__).parent / 'SVG' / '01.01.SVG'
-                renderer = QSvgRenderer(str(svg_path), page)
-                scene = QtWidgets.QGraphicsScene(page)
-                scene.setSceneRect(0, 0, 100, 160)
-                scene.addItem(_SvgPageItem(renderer))
-                self._svg_debug_records = self._svg_element_records(svg_path, renderer)
-                self._svg_group_records = self._svg_group_overlays(
-                    svg_path, renderer, scene)
-                hotspot_exists = renderer.elementExists('path109')
-                if hotspot_exists:
-                    hotspot_bounds = renderer.boundsOnElement('path109')
-                    if hotspot_bounds.isEmpty():
-                        print(f'SVG hotspot path109: file={svg_path.name}, '
-                              f'elementExists={hotspot_exists}, boundsOnElement is empty')
-                    else:
-                        self._svg_debug_hotspot = _SvgHotspotItem(renderer, 'path109')
-                        scene.addItem(self._svg_debug_hotspot)
-                else:
-                    print(f'SVG hotspot path109: file={svg_path.name}, '
-                          f'elementExists={hotspot_exists}')
-                graphics_view = _SvgGraphicsView(scene, page)
-                graphics_view.cursor_callback = self._update_svg_diagnostics
-                graphics_view.group_records = self._svg_group_records
+            svg_paths = self._svg_paths_for_section(section_number)
+            if svg_paths:
+                page_container = QtWidgets.QWidget(page)
+                page_layout_for_svg = QtWidgets.QGridLayout(page_container)
+                page_layout_for_svg.setContentsMargins(0, 0, 0, 0)
+                page_layout_for_svg.setSpacing(0)
                 page_layout.setContentsMargins(0, 0, 0, 0)
-                page_layout.addWidget(graphics_view)
-                graphics_view.fit_page()
+                page_layout.addWidget(page_container)
+                navigator = _SvgPageNavigator(len(svg_paths), page_container)
+                navigator.page_changed.connect(
+                    lambda page_index, section_key=key:
+                    self._show_svg_page(page_index, section_key))
+                page_layout_for_svg.addWidget(
+                    navigator, 0, 0,
+                    QtCore.Qt.AlignmentFlag.AlignHCenter
+                    | QtCore.Qt.AlignmentFlag.AlignBottom)
+                self._svg_viewers[key] = {
+                    'paths': svg_paths,
+                    'container': page_container,
+                    'layout': page_layout_for_svg,
+                    'navigator': navigator,
+                    'graphics_view': None,
+                    'page_index': 0,
+                    'debug_records': [],
+                    'group_records': [],
+                    'debug_hotspot': None,
+                    'recognition_debug': {},
+                }
+                self._show_svg_page(0, key)
             else:
                 page_layout.addStretch(1)
             self._buttons[key] = button
@@ -247,6 +314,79 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         if DEBUG:
             self._create_debug_window()
         self.show_section(SECTIONS[0][0])
+
+    @staticmethod
+    def _svg_paths_for_section(section_number):
+        svg_root = Path(__file__).parent / 'SVG'
+        paths = []
+        for path in svg_root.glob('*.svg'):
+            parts = path.stem.split('.')
+            if len(parts) < 2 or not parts[0].isdigit():
+                continue
+            if int(parts[0]) != section_number:
+                continue
+            page_number = tuple(
+                int(part) for part in parts[1:] if part.isdigit())
+            paths.append((page_number, path))
+        return [path for _, path in sorted(paths, key=lambda item: item[0])]
+
+    def _show_svg_page(self, page_index, section_key=None):
+        if section_key is None:
+            section_key = self._active_key
+        state = self._svg_viewers.get(section_key)
+        if state is None:
+            return
+        if not 0 <= page_index < len(state['paths']):
+            return
+        svg_path = state['paths'][page_index]
+        state['page_index'] = page_index
+        self._active_group_id = None
+        self._active_group_key = None
+        state['debug_records'] = []
+        state['group_records'] = []
+        state['recognition_debug'] = self._svg_recognition_cache.setdefault(
+            str(svg_path), {})
+        state['debug_hotspot'] = None
+        if state['graphics_view'] is not None:
+            old_view = state['graphics_view']
+            state['graphics_view'] = None
+            old_view.setParent(None)
+            old_view.deleteLater()
+
+        renderer = QSvgRenderer(str(svg_path), state['container'])
+        scene = QtWidgets.QGraphicsScene(state['container'])
+        scene.setSceneRect(0, 0, 100, 160)
+        scene.addItem(_SvgPageItem(renderer))
+        state['debug_records'] = self._svg_element_records(svg_path, renderer)
+        state['group_records'] = self._svg_group_overlays(
+            svg_path, renderer, scene, state['recognition_debug'])
+        if renderer.elementExists('path109'):
+            hotspot_bounds = renderer.boundsOnElement('path109')
+            if not hotspot_bounds.isEmpty():
+                state['debug_hotspot'] = _SvgHotspotItem(renderer, 'path109')
+                scene.addItem(state['debug_hotspot'])
+        state['graphics_view'] = _SvgGraphicsView(
+            scene, state['container'])
+        state['graphics_view'].cursor_callback = self._update_svg_diagnostics
+        state['graphics_view'].group_records = state['group_records']
+        state['layout'].addWidget(state['graphics_view'], 0, 0)
+        state['navigator'].raise_()
+        state['navigator'].set_page(page_index)
+        state['graphics_view'].fit_page()
+        if section_key == self._active_key:
+            self._activate_svg_state(state)
+
+    def _activate_svg_state(self, state):
+        self._svg_page_paths = state['paths']
+        self._svg_page_index = state['page_index']
+        self._svg_page_container = state['container']
+        self._svg_page_layout = state['layout']
+        self._svg_navigator = state['navigator']
+        self._svg_graphics_view = state['graphics_view']
+        self._svg_debug_records = state['debug_records']
+        self._svg_group_records = state['group_records']
+        self._svg_debug_hotspot = state['debug_hotspot']
+        self._svg_recognition_debug = state['recognition_debug']
 
     @property
     def is_collapsed(self):
@@ -291,6 +431,9 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             return
         self._active_key = key
         self.stack.setCurrentWidget(self._pages[key])
+        svg_state = self._svg_viewers.get(key)
+        if svg_state is not None:
+            self._activate_svg_state(svg_state)
         section_title = ('Налаштування' if key == 'settings' else
                          next(title for section_key, title, _ in SECTIONS
                               if section_key == key))
@@ -385,6 +528,29 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             f'local SVG (path109): ({local_path109.x():.3f}, {local_path109.y():.3f})',
             f'active SVG group: {active_group_id or "none"}',
         ]
+        if active_group_id:
+            recognition = self._svg_recognition_debug.get(active_group_id, {})
+            parameters = recognition.get('parameters', {})
+            lines.extend((
+                f'contours: {recognition.get("contour_count", 0)}',
+                f'text rows: {len(recognition.get("rows", []))}',
+                f'letter height (median): '
+                f'{parameters.get("median_height", 0):.3f}',
+                f'center tolerance: '
+                f'{parameters.get("center_tolerance", 0):.3f}',
+                f'gap tolerance: {parameters.get("gap_tolerance", 0):.3f}',
+                f'rejected contours: {len(recognition.get("rejected", []))}',
+            ))
+            for row in recognition.get('rows', []):
+                lines.append(
+                    f'row {row["index"]}: '
+                    f'x={row["left"]:.2f}..{row["right"]:.2f}, '
+                    f'y={row["top"]:.2f}..{row["bottom"]:.2f}, '
+                    f'contours={len(row["path_ids"])}')
+            for rejected in recognition.get('rejected', [])[:20]:
+                lines.append(
+                    f'rejected {rejected.get("path_id") or "<none>"}: '
+                    f'{rejected["reason"]}')
         for element_id, local_pos in hovered:
             if element_id == 'path109':
                 lines.append(f'{element_id}: BBOX, contour: {"HIT" if path109_hit else "NO HIT"}')
@@ -395,7 +561,8 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._debug_label.setText('\n'.join(lines))
 
     @staticmethod
-    def _svg_group_overlays(svg_path, renderer, scene):
+    def _svg_group_overlays(
+            svg_path, renderer, scene, recognition_cache=None):
         records = []
         try:
             root = ElementTree.parse(str(svg_path)).getroot()
@@ -407,7 +574,8 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             if group.tag.rsplit('}', 1)[-1] != 'g':
                 continue
             group_id = group.attrib.get('id')
-            if not group_id or not renderer.elementExists(group_id):
+            if (not group_id or group_id == 'layer1'
+                    or not renderer.elementExists(group_id)):
                 continue
             group_bounds = renderer.boundsOnElement(group_id)
             if group_bounds.isEmpty():
@@ -428,48 +596,190 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
                 scene.addItem(underline)
                 underlines.append(underline)
 
-            path_bounds = []
-            for path in group.iter():
-                if path.tag.rsplit('}', 1)[-1] != 'path':
-                    continue
-                path_id = path.attrib.get('id')
-                if not path_id or not renderer.elementExists(path_id):
-                    continue
-                bounds = renderer.boundsOnElement(path_id)
-                if bounds.isEmpty():
-                    continue
-                bounds = renderer.transformForElement(path_id).mapRect(bounds)
-                if bounds.width() > 0 and bounds.height() > 0:
-                    path_bounds.append(bounds)
-
-            rows = []
-            for bounds in sorted(path_bounds, key=lambda item: item.top()):
-                row = next(
-                    (
-                        candidate for candidate in rows
-                        if bounds.top() <= candidate['bottom'] + 0.35
-                        and bounds.bottom() >= candidate['top'] - 0.35
-                    ),
-                    None,
-                )
-                if row is None:
-                    rows.append({
-                        'top': bounds.top(),
-                        'bottom': bounds.bottom(),
-                        'left': bounds.left(),
-                        'right': bounds.right(),
-                    })
-                else:
-                    row['top'] = min(row['top'], bounds.top())
-                    row['bottom'] = max(row['bottom'], bounds.bottom())
-                    row['left'] = min(row['left'], bounds.left())
-                    row['right'] = max(row['right'], bounds.right())
-
-            for row in rows:
-                underline_y = row['bottom'] + max(0.25, (row['bottom'] - row['top']) * 0.04)
+            recognition = None
+            if recognition_cache is not None:
+                recognition = recognition_cache.get(group_id)
+            if recognition is None:
+                recognition = TopoUaDockWidget._recognize_group(
+                    group, renderer)
+                if recognition_cache is not None:
+                    recognition_cache[group_id] = recognition
+            for row in recognition['rows']:
+                underline_y = row['bottom'] + row['underline_offset']
                 add_underline(row['left'], row['right'], underline_y)
+
             records.append((group_id, group_bounds, underlines))
         return records
+
+    @staticmethod
+    def _recognize_group(group, renderer):
+        entries = []
+        rejected = []
+        for path in group.iter():
+            if path.tag.rsplit('}', 1)[-1] != 'path':
+                continue
+            path_id = path.attrib.get('id')
+            reason = None
+            if not path_id:
+                reason = 'missing path ID'
+            elif not renderer.elementExists(path_id):
+                reason = 'renderer does not contain path ID'
+            else:
+                bounds = renderer.boundsOnElement(path_id)
+                if bounds.isEmpty():
+                    reason = 'empty bounds'
+                else:
+                    bounds = renderer.transformForElement(path_id).mapRect(bounds)
+                    if bounds.width() <= 0 or bounds.height() <= 0:
+                        reason = 'non-positive bounds'
+            if reason:
+                rejected.append({'path_id': path_id, 'reason': reason})
+                continue
+            entries.append({
+                'path_id': path_id,
+                'bounds': bounds,
+                'height': bounds.height(),
+                'width': bounds.width(),
+                'center': bounds.center().y(),
+                'style': path.attrib.get('style', '').lower(),
+            })
+
+        if not entries:
+            return {
+                'bounds': [],
+                'rows': [],
+                'contour_count': 0,
+                'rejected': rejected,
+                'parameters': {
+                    'median_height': 0.0,
+                    'height_mad': 0.0,
+                    'center_tolerance': 0.0,
+                    'gap_tolerance': 0.0,
+                },
+            }
+
+        filled_entries = [
+            entry for entry in entries
+            if 'fill:none' not in entry['style']
+            and 'fill:#fff' not in entry['style']
+        ]
+        if filled_entries:
+            entries_to_measure = filled_entries
+        else:
+            entries_to_measure = entries
+        heights = [entry['height'] for entry in entries_to_measure]
+        median_height = median(heights)
+        height_mad = median(
+            [abs(height - median_height) for height in heights])
+        size_limit = max(
+            median_height * 3.0,
+            median_height + height_mad * 3.0)
+        accepted_entries = []
+        for entry in entries:
+            style = entry['style']
+            if 'fill:none' in style:
+                rejected.append({
+                    'path_id': entry['path_id'],
+                    'reason': 'unfilled geometry',
+                })
+                continue
+            if ('fill:#fff' in style or 'fill:white' in style
+                    or 'fill:#ffffff' in style):
+                rejected.append({
+                    'path_id': entry['path_id'],
+                    'reason': 'background-colored geometry',
+                })
+                continue
+            if (entry['height'] > size_limit
+                    or entry['width'] > size_limit):
+                rejected.append({
+                    'path_id': entry['path_id'],
+                    'reason': 'geometric size outlier',
+                })
+                continue
+            accepted_entries.append(entry)
+        if accepted_entries:
+            entries = accepted_entries
+        else:
+            entries = entries_to_measure
+
+        heights = [entry['height'] for entry in entries]
+        median_height = median(heights)
+        height_mad = median(
+            [abs(height - median_height) for height in heights])
+        center_tolerance = max(
+            median_height * 0.35,
+            height_mad * 2.0,
+            median_height * 0.08)
+        gap_tolerance = max(
+            median_height * 0.30,
+            height_mad * 1.5,
+            median_height * 0.06)
+
+        rows = []
+        for entry in sorted(entries, key=lambda item: item['center']):
+            bounds = entry['bounds']
+            matching_row = None
+            for row in rows:
+                overlap = min(row['bottom'], bounds.bottom()) - max(
+                    row['top'], bounds.top())
+                minimum_height = min(
+                    row['bottom'] - row['top'], bounds.height())
+                overlap_ratio = overlap / minimum_height if minimum_height else 0
+                gap = max(
+                    row['top'] - bounds.bottom(),
+                    bounds.top() - row['bottom'],
+                    0.0)
+                center_distance = abs(row['center'] - entry['center'])
+                same_row = overlap_ratio >= 0.05 or (
+                    gap <= gap_tolerance
+                    and center_distance <= center_tolerance)
+                if same_row:
+                    matching_row = row
+                    break
+
+            if matching_row is None:
+                rows.append({
+                    'top': bounds.top(),
+                    'bottom': bounds.bottom(),
+                    'left': bounds.left(),
+                    'right': bounds.right(),
+                    'center': entry['center'],
+                    'path_ids': [entry['path_id']],
+                })
+            else:
+                matching_row['top'] = min(
+                    matching_row['top'], bounds.top())
+                matching_row['bottom'] = max(
+                    matching_row['bottom'], bounds.bottom())
+                matching_row['left'] = min(
+                    matching_row['left'], bounds.left())
+                matching_row['right'] = max(
+                    matching_row['right'], bounds.right())
+                matching_row['center'] = (
+                    matching_row['top'] + matching_row['bottom']) / 2
+                matching_row['path_ids'].append(entry['path_id'])
+
+        rows.sort(key=lambda row: row['top'])
+        underline_offset = max(
+            median_height * 0.08,
+            median_height * 0.02 + height_mad * 0.1)
+        for index, row in enumerate(rows, 1):
+            row['index'] = index
+            row['underline_offset'] = underline_offset
+
+        return {
+            'bounds': [entry['bounds'] for entry in entries],
+            'rows': rows,
+            'contour_count': len(entries),
+            'rejected': rejected,
+            'parameters': {
+                'median_height': median_height,
+                'height_mad': height_mad,
+                'center_tolerance': center_tolerance,
+                'gap_tolerance': gap_tolerance,
+            },
+        }
 
     def _set_active_button(self, key):
         for button_key, button in self._buttons.items():
