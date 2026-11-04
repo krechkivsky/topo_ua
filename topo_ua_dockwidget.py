@@ -415,41 +415,59 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             group_transform = renderer.transformForElement(group_id)
             group_bounds = group_transform.mapRect(group_bounds)
             underlines = []
-            text_ids = []
 
-            def collect_text_ids(element, inherited_text_id=None):
-                tag = element.tag.rsplit('}', 1)[-1]
-                element_id = element.attrib.get('id')
-                if tag == 'text' and element_id:
-                    inherited_text_id = element_id
-                if tag in ('text', 'tspan', 'textPath'):
-                    text_id = element_id or inherited_text_id
-                    if text_id and text_id not in text_ids:
-                        text_ids.append(text_id)
-                for nested in element:
-                    collect_text_ids(nested, inherited_text_id)
-
-            collect_text_ids(group)
-            for text_id in text_ids:
-                if not renderer.elementExists(text_id):
-                    continue
-                text_bounds = renderer.boundsOnElement(text_id)
-                if text_bounds.isEmpty():
-                    continue
-                text_bounds = renderer.transformForElement(text_id).mapRect(text_bounds)
-                if text_bounds.width() <= 0 or text_bounds.height() <= 0:
-                    continue
-                underline_y = text_bounds.bottom() + max(0.25, text_bounds.height() * 0.04)
-                underline = QtWidgets.QGraphicsLineItem(
-                    text_bounds.left(), underline_y,
-                    text_bounds.right(), underline_y)
-                pen = QtGui.QPen(QtGui.QColor(30, 110, 210), 0)
-                pen.setCosmetic(True)
-                underline.setPen(pen)
+            def add_underline(left, right, y):
+                if right <= left:
+                    return
+                underline = QtWidgets.QGraphicsLineItem(left, y, right, y)
+                underline_pen = QtGui.QPen(QtGui.QColor(0, 0, 0), 1)
+                underline_pen.setCosmetic(True)
+                underline.setPen(underline_pen)
                 underline.setZValue(3)
                 underline.setVisible(False)
                 scene.addItem(underline)
                 underlines.append(underline)
+
+            path_bounds = []
+            for path in group.iter():
+                if path.tag.rsplit('}', 1)[-1] != 'path':
+                    continue
+                path_id = path.attrib.get('id')
+                if not path_id or not renderer.elementExists(path_id):
+                    continue
+                bounds = renderer.boundsOnElement(path_id)
+                if bounds.isEmpty():
+                    continue
+                bounds = renderer.transformForElement(path_id).mapRect(bounds)
+                if bounds.width() > 0 and bounds.height() > 0:
+                    path_bounds.append(bounds)
+
+            rows = []
+            for bounds in sorted(path_bounds, key=lambda item: item.top()):
+                row = next(
+                    (
+                        candidate for candidate in rows
+                        if bounds.top() <= candidate['bottom'] + 0.35
+                        and bounds.bottom() >= candidate['top'] - 0.35
+                    ),
+                    None,
+                )
+                if row is None:
+                    rows.append({
+                        'top': bounds.top(),
+                        'bottom': bounds.bottom(),
+                        'left': bounds.left(),
+                        'right': bounds.right(),
+                    })
+                else:
+                    row['top'] = min(row['top'], bounds.top())
+                    row['bottom'] = max(row['bottom'], bounds.bottom())
+                    row['left'] = min(row['left'], bounds.left())
+                    row['right'] = max(row['right'], bounds.right())
+
+            for row in rows:
+                underline_y = row['bottom'] + max(0.25, (row['bottom'] - row['top']) * 0.04)
+                add_underline(row['left'], row['right'], underline_y)
             records.append((group_id, group_bounds, underlines))
         return records
 
