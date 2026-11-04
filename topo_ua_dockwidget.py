@@ -415,20 +415,37 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             group_transform = renderer.transformForElement(group_id)
             group_bounds = group_transform.mapRect(group_bounds)
             underlines = []
-            for child in group.iter():
-                if child.tag.rsplit('}', 1)[-1] not in ('text', 'tspan'):
-                    continue
-                text_id = child.attrib.get('id')
-                if not text_id or not renderer.elementExists(text_id):
+            text_ids = []
+
+            def collect_text_ids(element, inherited_text_id=None):
+                tag = element.tag.rsplit('}', 1)[-1]
+                element_id = element.attrib.get('id')
+                if tag == 'text' and element_id:
+                    inherited_text_id = element_id
+                if tag in ('text', 'tspan', 'textPath'):
+                    text_id = element_id or inherited_text_id
+                    if text_id and text_id not in text_ids:
+                        text_ids.append(text_id)
+                for nested in element:
+                    collect_text_ids(nested, inherited_text_id)
+
+            collect_text_ids(group)
+            for text_id in text_ids:
+                if not renderer.elementExists(text_id):
                     continue
                 text_bounds = renderer.boundsOnElement(text_id)
                 if text_bounds.isEmpty():
                     continue
                 text_bounds = renderer.transformForElement(text_id).mapRect(text_bounds)
+                if text_bounds.width() <= 0 or text_bounds.height() <= 0:
+                    continue
+                underline_y = text_bounds.bottom() + max(0.25, text_bounds.height() * 0.04)
                 underline = QtWidgets.QGraphicsLineItem(
-                    text_bounds.left(), text_bounds.bottom() + 1,
-                    text_bounds.right(), text_bounds.bottom() + 1)
-                underline.setPen(QtGui.QPen(QtGui.QColor(30, 110, 210), 0.8))
+                    text_bounds.left(), underline_y,
+                    text_bounds.right(), underline_y)
+                pen = QtGui.QPen(QtGui.QColor(30, 110, 210), 0)
+                pen.setCosmetic(True)
+                underline.setPen(pen)
                 underline.setZValue(3)
                 underline.setVisible(False)
                 scene.addItem(underline)
