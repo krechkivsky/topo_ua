@@ -118,6 +118,10 @@ class _SvgHotspotItem(QtWidgets.QGraphicsItem):
 class _SvgGraphicsView(QtWidgets.QGraphicsView):
     def __init__(self, scene, parent=None):
         super().__init__(scene, parent)
+        self.setMinimumSize(0, 0)
+        self.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Ignored,
+            QtWidgets.QSizePolicy.Policy.Ignored)
         self._user_zoomed = False
         self.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         self.setRenderHint(QtGui.QPainter.RenderHint.SmoothPixmapTransform)
@@ -163,6 +167,9 @@ class _SvgPageNavigator(QtWidgets.QWidget):
 
     def __init__(self, page_count, parent=None):
         super().__init__(parent)
+        self.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Ignored,
+            QtWidgets.QSizePolicy.Policy.Fixed)
         self._buttons = []
         self._previous = QtWidgets.QToolButton(self)
         self._previous.setText('‹')
@@ -221,7 +228,6 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._active_key = None
         self._expanded_width = 390
         self._collapsed_width = 48
-        self._expanded_min_width = 260
         self._expanded_max_width = 16777215
         self._expanded_features = self.features()
         self._svg_debug_records = []
@@ -241,6 +247,10 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._section_title = 'Налаштування'
 
         root = QtWidgets.QWidget(self)
+        root.setMinimumSize(0, 0)
+        root.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Ignored,
+            QtWidgets.QSizePolicy.Policy.Preferred)
         row = QtWidgets.QHBoxLayout(root)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(0)
@@ -257,16 +267,25 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             button = self._make_button(title, icons / icon)
             bar.addWidget(button, 0, QtCore.Qt.AlignmentFlag.AlignHCenter)
             page = QtWidgets.QWidget()
+            page.setMinimumSize(0, 0)
+            page.setSizePolicy(
+                QtWidgets.QSizePolicy.Policy.Ignored,
+                QtWidgets.QSizePolicy.Policy.Preferred)
             page_layout = QtWidgets.QVBoxLayout(page)
             svg_paths = self._svg_paths_for_section(section_number)
             if svg_paths:
                 page_container = QtWidgets.QWidget(page)
+                page_container.setMinimumSize(0, 0)
+                page_container.setSizePolicy(
+                    QtWidgets.QSizePolicy.Policy.Ignored,
+                    QtWidgets.QSizePolicy.Policy.Preferred)
                 page_layout_for_svg = QtWidgets.QGridLayout(page_container)
                 page_layout_for_svg.setContentsMargins(0, 0, 0, 0)
                 page_layout_for_svg.setSpacing(0)
                 page_layout.setContentsMargins(0, 0, 0, 0)
                 page_layout.addWidget(page_container)
                 navigator = _SvgPageNavigator(len(svg_paths), page_container)
+                navigator.setMinimumWidth(0)
                 navigator.page_changed.connect(
                     lambda page_index, section_key=key:
                     self._show_svg_page(page_index, section_key))
@@ -298,17 +317,29 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         bar.addWidget(settings_button, 0, QtCore.Qt.AlignmentFlag.AlignHCenter)
         self._buttons['settings'] = settings_button
         settings_page = QtWidgets.QWidget()
+        settings_page.setMinimumSize(0, 0)
+        settings_page.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Ignored,
+            QtWidgets.QSizePolicy.Policy.Preferred)
         settings_layout = QtWidgets.QVBoxLayout(settings_page)
         settings_layout.addStretch(1)
         self._pages['settings'] = settings_page
         settings_button.clicked.connect(lambda: self.show_section('settings'))
 
         self.stack = QtWidgets.QStackedWidget(root)
+        self.stack.setMinimumSize(0, 0)
+        self.stack.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Ignored,
+            QtWidgets.QSizePolicy.Policy.Preferred)
         for page in self._pages.values():
             self.stack.addWidget(page)
         row.addWidget(self.activity_bar)
         row.addWidget(self.stack, 1)
         self.setWidget(root)
+        self.setMinimumSize(0, 0)
+        self.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Ignored,
+            QtWidgets.QSizePolicy.Policy.Preferred)
         self.show_section(SECTIONS[0][0])
 
     @staticmethod
@@ -411,13 +442,14 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             self._collapsed = False
             self.stack.show()
             self.stack.setMinimumWidth(0)
-            self.setMinimumWidth(self._expanded_min_width)
+            self.setMinimumWidth(0)
             self.setMaximumWidth(self._expanded_max_width)
             self.setFeatures(self._expanded_features)
+            self._expanded_width = self._width_for_svg()
             self.window().resizeDocks([self], [self._expanded_width],
                                       QtCore.Qt.Orientation.Horizontal)
         elif self._active_key == key:
-            self._expanded_width = max(self.width(), self._expanded_min_width)
+            self._expanded_width = self.width()
             self.stack.hide()
             self.stack.setMinimumWidth(0)
             self.setMinimumWidth(self._collapsed_width)
@@ -437,6 +469,14 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._section_title = section_title
         self._update_window_title()
         self._set_active_button(key)
+
+    def _width_for_svg(self):
+        content_height = max(self.stack.height(), self.widget().height())
+        svg_width = content_height * 100 / 160
+        frame_width = (
+            2 * self._svg_graphics_view.frameWidth()
+            if self._svg_graphics_view is not None else 0)
+        return int(self.activity_bar.width() + svg_width + frame_width + 0.5)
 
     def _update_window_title(self, group_id=None):
         if not DEBUG:
