@@ -6,7 +6,7 @@ from qgis.PyQt import QtCore, QtGui, QtWidgets
 from qgis.PyQt.QtSvg import QSvgRenderer
 
 
-DEBUG = True
+DEBUG = False
 
 
 SECTIONS = [
@@ -239,8 +239,6 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._svg_graphics_view = None
         self._svg_navigator = None
         self._section_title = 'Налаштування'
-        self._debug_window = None
-        self._debug_label = None
 
         root = QtWidgets.QWidget(self)
         row = QtWidgets.QHBoxLayout(root)
@@ -311,8 +309,6 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         row.addWidget(self.activity_bar)
         row.addWidget(self.stack, 1)
         self.setWidget(root)
-        if DEBUG:
-            self._create_debug_window()
         self.show_section(SECTIONS[0][0])
 
     @staticmethod
@@ -375,6 +371,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         state['graphics_view'].fit_page()
         if section_key == self._active_key:
             self._activate_svg_state(state)
+            self._update_window_title()
 
     def _activate_svg_state(self, state):
         self._svg_page_paths = state['paths']
@@ -438,25 +435,26 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
                          next(title for section_key, title, _ in SECTIONS
                               if section_key == key))
         self._section_title = section_title
-        self.setWindowTitle(section_title)
-        if DEBUG and self._debug_label and key != 'geodetic_points':
-            self._debug_label.setText(f'SVG DEBUG | сторінка: {section_title}')
+        self._update_window_title()
         self._set_active_button(key)
 
-    def _create_debug_window(self):
-        self._debug_window = QtWidgets.QDialog(self)
-        self._debug_window.setWindowTitle('SVG Viewer — діагностика')
-        layout = QtWidgets.QVBoxLayout(self._debug_window)
-        self._debug_label = QtWidgets.QLabel('SVG DEBUG: наведіть курсор на SVG')
-        self._debug_label.setTextInteractionFlags(
-            QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
-        self._debug_label.setWordWrap(True)
-        layout.addWidget(self._debug_label)
-        close_button = QtWidgets.QPushButton('Закрити', self._debug_window)
-        close_button.clicked.connect(self._debug_window.close)
-        layout.addWidget(close_button, 0, QtCore.Qt.AlignmentFlag.AlignRight)
-        self._debug_window.resize(420, 260)
-        self._debug_window.show()
+    def _update_window_title(self, group_id=None):
+        if not DEBUG:
+            self.setWindowTitle(self._section_title)
+            return
+
+        if self._active_key == 'settings':
+            context = 'Кнопка налаштувань'
+        else:
+            button_number = next(
+                index for index, (key, _, _) in enumerate(SECTIONS, 1)
+                if key == self._active_key)
+            context = f'Кнопка {button_number}'
+            if self._svg_page_paths:
+                context += f' | {self._svg_page_paths[self._svg_page_index].name}'
+        if group_id:
+            context += f' | група: {group_id}'
+        self.setWindowTitle(f'{self._section_title} | {context}')
 
     @staticmethod
     def _svg_element_records(svg_path, renderer):
@@ -480,8 +478,6 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         return records
 
     def _update_svg_diagnostics(self, scene_pos):
-        if not DEBUG or not self._debug_label:
-            return
         cursor_inside = scene_pos is not None
         if not cursor_inside:
             scene_pos = QtCore.QPointF(-1e9, -1e9)
@@ -501,64 +497,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             for group_id, _, underlines in self._svg_group_records:
                 for underline in underlines:
                     underline.setVisible(group_id == active_group_id)
-            suffix = f' | SVG group: {active_group_id}' if active_group_id else ''
-            self.setWindowTitle(f'{self._section_title}{suffix}')
-
-        if not cursor_inside:
-            self._debug_label.setText('SVG DEBUG | cursor outside SVG')
-            return
-
-        hovered = []
-        local_path109 = scene_pos
-        for element_id, bounds, inverse in self._svg_debug_records:
-            if not bounds.contains(scene_pos):
-                continue
-            local_pos = inverse.map(scene_pos) if inverse else scene_pos
-            hovered.append((element_id, local_pos))
-            if element_id == 'path109':
-                local_path109 = local_pos
-
-        path109_hit = bool(
-            self._svg_debug_hotspot and
-            self._svg_debug_hotspot.shape().contains(scene_pos))
-        lines = [
-            'SVG DEBUG | cursor move',
-            f'viewBox: ({scene_pos.x():.3f}, {scene_pos.y():.3f})',
-            f'QGraphicsScene: ({scene_pos.x():.3f}, {scene_pos.y():.3f})',
-            f'local SVG (path109): ({local_path109.x():.3f}, {local_path109.y():.3f})',
-            f'active SVG group: {active_group_id or "none"}',
-        ]
-        if active_group_id:
-            recognition = self._svg_recognition_debug.get(active_group_id, {})
-            parameters = recognition.get('parameters', {})
-            lines.extend((
-                f'contours: {recognition.get("contour_count", 0)}',
-                f'text rows: {len(recognition.get("rows", []))}',
-                f'letter height (median): '
-                f'{parameters.get("median_height", 0):.3f}',
-                f'center tolerance: '
-                f'{parameters.get("center_tolerance", 0):.3f}',
-                f'gap tolerance: {parameters.get("gap_tolerance", 0):.3f}',
-                f'rejected contours: {len(recognition.get("rejected", []))}',
-            ))
-            for row in recognition.get('rows', []):
-                lines.append(
-                    f'row {row["index"]}: '
-                    f'x={row["left"]:.2f}..{row["right"]:.2f}, '
-                    f'y={row["top"]:.2f}..{row["bottom"]:.2f}, '
-                    f'contours={len(row["path_ids"])}')
-            for rejected in recognition.get('rejected', [])[:20]:
-                lines.append(
-                    f'rejected {rejected.get("path_id") or "<none>"}: '
-                    f'{rejected["reason"]}')
-        for element_id, local_pos in hovered:
-            if element_id == 'path109':
-                lines.append(f'{element_id}: BBOX, contour: {"HIT" if path109_hit else "NO HIT"}')
-            else:
-                lines.append(f'{element_id}: BBOX')
-        if not any(element_id == 'path109' for element_id, _ in hovered):
-            lines.append(f'path109: {"HIT" if path109_hit else "NO HIT"} (outside BBOX)')
-        self._debug_label.setText('\n'.join(lines))
+            self._update_window_title(active_group_id)
 
     @staticmethod
     def _svg_group_overlays(
