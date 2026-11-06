@@ -135,6 +135,7 @@ class _SvgGraphicsView(QtWidgets.QGraphicsView):
         self.viewport().setMouseTracking(True)
         self.cursor_callback = None
         self.group_click_callback = None
+        self.group_context_callback = None
         self.group_records = []
 
     def fit_page(self):
@@ -167,18 +168,28 @@ class _SvgGraphicsView(QtWidgets.QGraphicsView):
             group_id = self._group_at_scene_pos(scene_pos)
             if group_id:
                 self.group_click_callback(group_id)
+        elif (event.button() == QtCore.Qt.MouseButton.RightButton
+              and self.group_context_callback):
+            scene_pos = self.mapToScene(event.position().toPoint())
+            group = self._group_record_at_scene_pos(scene_pos)
+            if group:
+                self.group_context_callback(group[0], group[3])
 
     def _group_at_scene_pos(self, scene_pos):
+        group = self._group_record_at_scene_pos(scene_pos)
+        return group[0] if group else None
+
+    def _group_record_at_scene_pos(self, scene_pos):
         active_groups = [
-            (group_id, bounds)
-            for group_id, bounds, _ in self.group_records
-            if bounds.contains(scene_pos)
+            group
+            for group in self.group_records
+            if group[1].contains(scene_pos)
         ]
         if not active_groups:
             return None
         return min(
             active_groups,
-            key=lambda record: record[1].width() * record[1].height())[0]
+            key=lambda record: record[1].width() * record[1].height())
 
     def leaveEvent(self, event):
         if self.cursor_callback:
@@ -244,7 +255,7 @@ class _SvgPageNavigator(QtWidgets.QWidget):
 
 
 class TopoUaDockWidget(QtWidgets.QDockWidget):
-    def __init__(self, parent=None, iface=None):
+    def __init__(self, parent=None, iface=None, explanations=None):
         super().__init__('Налаштування', parent)
         self.setObjectName('TopoUaDockWidget')
         self.setAllowedAreas(QtCore.Qt.DockWidgetArea.AllDockWidgetAreas)
@@ -270,6 +281,8 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._svg_navigator = None
         self._section_title = 'Налаштування'
         self._layer_manager = TopoUaLayerManager(iface, Path(__file__).parent)
+        self._explanations = explanations if explanations is not None else {}
+        self._explanation_dialog = None
 
         root = QtWidgets.QWidget(self)
         root.setMinimumSize(0, 0)
@@ -424,6 +437,8 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         state['graphics_view'].group_click_callback = (
             lambda group_id, key=section_key:
             self._create_layer_for_group(key, group_id))
+        state['graphics_view'].group_context_callback = (
+            self._show_group_explanations)
         state['graphics_view'].group_records = state['group_records']
         state['layout'].addWidget(state['graphics_view'], 0, 0)
         state['navigator'].raise_()
@@ -452,6 +467,69 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         page_number = self._svg_page_paths[self._svg_page_index].stem
         self._layer_manager.create_for_group(
             section_number, page_number, group_id)
+
+    def _show_group_explanations(self, group_id, description):
+        keys, invalid_parts = self._parse_explanation_keys(description)
+        fragments = [
+            f'{key}. {self._explanations[key]}'
+            for key in keys if key in self._explanations
+        ]
+        lines = [f'Група SVG: {group_id}', '']
+        if invalid_parts:
+            lines.extend((
+                'Некоректні частини Description: '
+                + ', '.join(invalid_parts),
+                ''))
+        if not description.strip():
+            lines.append('Для цієї групи нормативні пояснення не задані.')
+        elif not fragments:
+            lines.append(
+                'Відповідні нормативні пояснення не знайдені.')
+        else:
+            lines.extend(fragments)
+
+        if self._explanation_dialog is None:
+            self._explanation_dialog = QtWidgets.QDialog(self)
+            self._explanation_dialog.setWindowTitle(
+                'Нормативні пояснення')
+            layout = QtWidgets.QVBoxLayout(self._explanation_dialog)
+            browser = QtWidgets.QTextBrowser(self._explanation_dialog)
+            browser.setOpenExternalLinks(False)
+            layout.addWidget(browser)
+            self._explanation_dialog._browser = browser
+            self._explanation_dialog.setAttribute(
+                QtCore.Qt.WidgetAttribute.WA_DeleteOnClose, False)
+        self._explanation_dialog._browser.setPlainText('\n\n'.join(lines))
+        self._explanation_dialog.resize(700, 500)
+        self._explanation_dialog.show()
+        self._explanation_dialog.raise_()
+        self._explanation_dialog.activateWindow()
+
+    @staticmethod
+    def _parse_explanation_keys(description):
+        keys = []
+        invalid_parts = []
+        for part in description.split(','):
+            token = part.strip()
+            if not token:
+                invalid_parts.append(token or '<порожній фрагмент>')
+                continue
+            if '-' in token:
+                bounds = token.split('-')
+                if (len(bounds) != 2 or not all(
+                        bound.strip().isdigit() for bound in bounds)):
+                    invalid_parts.append(token)
+                    continue
+                start, end = (int(bound.strip()) for bound in bounds)
+                if start > end:
+                    invalid_parts.append(token)
+                    continue
+                keys.extend(range(start, end + 1))
+            elif token.isdigit():
+                keys.append(int(token))
+            else:
+                invalid_parts.append(token)
+        return keys, invalid_parts
 
     @property
     def is_collapsed(self):
@@ -561,7 +639,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
 
         active_groups = [
             (group_id, bounds, underlines)
-            for group_id, bounds, underlines in self._svg_group_records
+            for group_id, bounds, underlines, _ in self._svg_group_records
             if bounds.contains(scene_pos)
         ]
         active_group_id = None
@@ -571,7 +649,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
                 key=lambda record: record[1].width() * record[1].height())
         if active_group_id != self._active_group_id:
             self._active_group_id = active_group_id
-            for group_id, _, underlines in self._svg_group_records:
+            for group_id, _, underlines, _ in self._svg_group_records:
                 for underline in underlines:
                     underline.setVisible(group_id == active_group_id)
             self._update_window_title(active_group_id)
@@ -624,7 +702,12 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
                 underline_y = row['bottom'] + row['underline_offset']
                 add_underline(row['left'], row['right'], underline_y)
 
-            records.append((group_id, group_bounds, underlines))
+            description = ''
+            for child in group:
+                if child.tag.rsplit('}', 1)[-1] == 'desc':
+                    description = ''.join(child.itertext()).strip()
+                    break
+            records.append((group_id, group_bounds, underlines, description))
         return records
 
     @staticmethod

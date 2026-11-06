@@ -1,16 +1,60 @@
 from pathlib import Path
+import ast
+import re
 
 from qgis.PyQt.QtGui import QIcon
-from qgis.PyQt.QtWidgets import QAction
+from qgis.PyQt.QtWidgets import QAction, QMessageBox
 from qgis.PyQt.QtCore import Qt
 
 from .topo_ua_dockwidget import TopoUaDockWidget
+
+
+explanations = {}
+
+
+def _read_explanations(path, parent=None):
+    loaded = {}
+    pattern = re.compile(r'^\s*(\d+)\s*=\s*(".*")\s*$')
+    try:
+        lines = path.read_bytes().decode('utf-8').splitlines()
+    except (OSError, UnicodeDecodeError) as error:
+        QMessageBox.warning(
+            parent, 'topo_ua',
+            f'Не вдалося прочитати explanation.ini:\n{error}')
+        return loaded
+
+    invalid_lines = []
+    for line_number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        match = pattern.match(line)
+        if not match:
+            invalid_lines.append(line_number)
+            continue
+        try:
+            value = ast.literal_eval(match.group(2))
+        except (SyntaxError, ValueError):
+            invalid_lines.append(line_number)
+            continue
+        if not isinstance(value, str):
+            invalid_lines.append(line_number)
+            continue
+        loaded[int(match.group(1))] = value
+    if invalid_lines:
+        QMessageBox.warning(
+            parent, 'topo_ua',
+            'Некоректні записи у explanation.ini, рядки: '
+            + ', '.join(str(number) for number in invalid_lines[:20]))
+    return loaded
 
 
 class TopoUa:
     def __init__(self, iface):
         self.iface = iface
         self.plugin_dir = Path(__file__).parent
+        global explanations
+        explanations = _read_explanations(
+            self.plugin_dir / 'explanation.ini', iface.mainWindow())
         self.action = None
         self.dockwidget = None
 
@@ -35,7 +79,7 @@ class TopoUa:
     def run(self):
         if self.dockwidget is None:
             self.dockwidget = TopoUaDockWidget(
-                self.iface.mainWindow(), self.iface)
+                self.iface.mainWindow(), self.iface, explanations)
             self.iface.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea,
                                      self.dockwidget)
         if self.dockwidget.isVisible():
