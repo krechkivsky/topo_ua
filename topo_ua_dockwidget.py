@@ -6,7 +6,7 @@ from qgis.PyQt import QtCore, QtGui, QtWidgets
 from qgis.PyQt.QtSvg import QSvgRenderer
 
 
-DEBUG = False
+DEBUG = True
 
 
 SECTIONS = [
