@@ -5,6 +5,8 @@ from xml.etree import ElementTree
 from qgis.PyQt import QtCore, QtGui, QtWidgets
 from qgis.PyQt.QtSvg import QSvgRenderer
 
+from .layer_manager import TopoUaLayerManager
+
 
 DEBUG = True
 
@@ -132,6 +134,7 @@ class _SvgGraphicsView(QtWidgets.QGraphicsView):
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)
         self.cursor_callback = None
+        self.group_click_callback = None
         self.group_records = []
 
     def fit_page(self):
@@ -155,6 +158,27 @@ class _SvgGraphicsView(QtWidgets.QGraphicsView):
         super().mouseMoveEvent(event)
         if self.cursor_callback:
             self.cursor_callback(self.mapToScene(event.position().toPoint()))
+
+    def mouseReleaseEvent(self, event):
+        super().mouseReleaseEvent(event)
+        if (event.button() == QtCore.Qt.MouseButton.LeftButton
+                and self.group_click_callback):
+            scene_pos = self.mapToScene(event.position().toPoint())
+            group_id = self._group_at_scene_pos(scene_pos)
+            if group_id:
+                self.group_click_callback(group_id)
+
+    def _group_at_scene_pos(self, scene_pos):
+        active_groups = [
+            (group_id, bounds)
+            for group_id, bounds, _ in self.group_records
+            if bounds.contains(scene_pos)
+        ]
+        if not active_groups:
+            return None
+        return min(
+            active_groups,
+            key=lambda record: record[1].width() * record[1].height())[0]
 
     def leaveEvent(self, event):
         if self.cursor_callback:
@@ -220,7 +244,7 @@ class _SvgPageNavigator(QtWidgets.QWidget):
 
 
 class TopoUaDockWidget(QtWidgets.QDockWidget):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, iface=None):
         super().__init__('Налаштування', parent)
         self.setObjectName('TopoUaDockWidget')
         self.setAllowedAreas(QtCore.Qt.DockWidgetArea.AllDockWidgetAreas)
@@ -245,6 +269,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._svg_graphics_view = None
         self._svg_navigator = None
         self._section_title = 'Налаштування'
+        self._layer_manager = TopoUaLayerManager(iface, Path(__file__).parent)
 
         root = QtWidgets.QWidget(self)
         root.setMinimumSize(0, 0)
@@ -304,6 +329,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
                     'group_records': [],
                     'debug_hotspot': None,
                     'recognition_debug': {},
+                    'section_number': section_number,
                 }
                 self._show_svg_page(0, key)
             else:
@@ -395,6 +421,9 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         state['graphics_view'] = _SvgGraphicsView(
             scene, state['container'])
         state['graphics_view'].cursor_callback = self._update_svg_diagnostics
+        state['graphics_view'].group_click_callback = (
+            lambda group_id, key=section_key:
+            self._create_layer_for_group(key, group_id))
         state['graphics_view'].group_records = state['group_records']
         state['layout'].addWidget(state['graphics_view'], 0, 0)
         state['navigator'].raise_()
@@ -415,6 +444,14 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._svg_group_records = state['group_records']
         self._svg_debug_hotspot = state['debug_hotspot']
         self._svg_recognition_debug = state['recognition_debug']
+
+    def _create_layer_for_group(self, section_key, group_id):
+        section_number = next(
+            index for index, (key, _, _) in enumerate(SECTIONS, 1)
+            if key == section_key)
+        page_number = self._svg_page_paths[self._svg_page_index].stem
+        self._layer_manager.create_for_group(
+            section_number, page_number, group_id)
 
     @property
     def is_collapsed(self):

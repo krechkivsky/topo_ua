@@ -34,7 +34,8 @@ class TopoUa:
 
     def run(self):
         if self.dockwidget is None:
-            self.dockwidget = TopoUaDockWidget(self.iface.mainWindow())
+            self.dockwidget = TopoUaDockWidget(
+                self.iface.mainWindow(), self.iface)
             self.iface.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea,
                                      self.dockwidget)
         if self.dockwidget.isVisible():
