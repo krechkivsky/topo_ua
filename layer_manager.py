@@ -50,13 +50,14 @@ class TopoUaLayerManager:
         normative_id = (
             f'{section_number:02d}.{int(page_code):02d}.{group_id}')
         qml_path = self._find_qml(page_directory, group_id, scale)
-        if qml_path is None:
-            self._error(
-                f'Не знайдено QML для нормативного знака {normative_id} '
-                f'у масштабі 1:{scale}.')
-            return None
+        spec_path = qml_path.with_suffix('.json') if qml_path else None
+        if qml_path is None or not spec_path.is_file():
+            template = self._create_template_from_layer(
+                project, page_directory, group_id, scale, normative_id)
+            if template is None:
+                return None
+            qml_path, spec_path = template
 
-        spec_path = qml_path.with_suffix('.json')
         specification = self._read_spec(spec_path)
         if specification is None:
             return None
@@ -115,6 +116,80 @@ class TopoUaLayerManager:
             project.removeMapLayer(stored_layer.id())
             return None
         return stored_layer
+
+    def _create_template_from_layer(
+            self, project, page_number, group_id, scale, normative_id):
+        vector_layers = [
+            layer for layer in project.mapLayers().values()
+            if isinstance(layer, QgsVectorLayer) and layer.isValid()
+        ]
+        if not vector_layers:
+            self._error(
+                f'Для {normative_id} відсутній шаблон QML/JSON і немає '
+                'векторних шарів у поточному проєкті.')
+            return None
+
+        layer_names = [layer.name() for layer in vector_layers]
+        selected_name, accepted = QInputDialog.getItem(
+            None, 'Шар-шаблон', 'Виберіть шар-шаблон:',
+            layer_names, 0, False)
+        if not accepted:
+            return None
+        source_layer = vector_layers[layer_names.index(selected_name)]
+        new_name, accepted = QInputDialog.getText(
+            None, 'Назва нового шару', 'Введіть назву нового шару:',
+            text=source_layer.name())
+        new_name = new_name.strip()
+        if not accepted or not new_name:
+            return None
+
+        directory = self.resource_root / 'QML' / page_number
+        scale_variant = (
+            '2000' if scale in ('2000', '5000') else '500')
+        qml_path = directory / (
+            f'{group_id}.{scale_variant}.{new_name}.qml')
+        spec_path = qml_path.with_suffix('.json')
+        qml_existed = qml_path.exists()
+        spec_existed = spec_path.exists()
+        try:
+            self._copy_template_style(source_layer, qml_path)
+            self._save_template_specification(
+                source_layer, spec_path, name=new_name)
+        except (OSError, TypeError, ValueError) as error:
+            paths_to_remove = []
+            if not qml_existed:
+                paths_to_remove.append(qml_path)
+            if not spec_existed:
+                paths_to_remove.append(spec_path)
+            for path in paths_to_remove:
+                try:
+                    path.unlink()
+                except FileNotFoundError:
+                    pass
+                except OSError:
+                    pass
+            self._error(
+                f'Не вдалося створити шаблон для {normative_id}:\n{error}')
+            return None
+        return qml_path, spec_path
+
+    @classmethod
+    def _copy_template_style(cls, source_layer, target_path):
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary_path = target_path.with_name(target_path.name + '.tmp.qml')
+        try:
+            message, saved = cls._save_library_style(
+                source_layer, temporary_path)
+            if not saved:
+                raise OSError(
+                    message or f'Не вдалося записати {target_path.name}.')
+            os.replace(temporary_path, target_path)
+        except (OSError, TypeError, ValueError):
+            try:
+                temporary_path.unlink()
+            except OSError:
+                pass
+            raise
 
     def _find_qml(self, page_number, group_id, scale):
         directory = self.resource_root / 'QML' / page_number
@@ -191,7 +266,12 @@ class TopoUaLayerManager:
                     None, 'topo_ua',
                     f'Некоректне поле у специфікації {normative_id}.')
                 return None
-            fields.append(QgsField(field['name'], qvariant_type))
+            fields.append(QgsField(
+                field['name'],
+                qvariant_type,
+                '',
+                int(field.get('length', 0) or 0),
+                int(field.get('precision', 0) or 0)))
         if not provider.addAttributes(fields):
             QMessageBox.critical(
                 None, 'topo_ua',
@@ -227,6 +307,9 @@ class TopoUaLayerManager:
         layer.editingStopped.connect(
             lambda layer=layer: self._on_editing_stopped(layer))
         for signal_name in (
+                'updatedFields',
+                'attributeAdded',
+                'attributeDeleted',
                 'committedAttributeValuesChanges',
                 'committedAttributesAdded',
                 'committedAttributesDeleted',
@@ -310,7 +393,8 @@ class TopoUaLayerManager:
                 layer.setCustomProperty(name, value)
 
     @classmethod
-    def _save_template_specification(cls, layer, specification_path):
+    def _save_template_specification(
+            cls, layer, specification_path, name=None):
         fields = []
         for field in layer.fields():
             if field.name().lower() == 'fid':
@@ -335,7 +419,7 @@ class TopoUaLayerManager:
             fields.append(definition)
 
         specification = {
-            'name': layer.name(),
+            'name': name or layer.name(),
             'geometry': QgsWkbTypes.displayString(layer.wkbType()),
             'fields': fields,
         }
