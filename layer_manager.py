@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import sqlite3
 from pathlib import Path
@@ -12,6 +13,7 @@ from qgis.core import (
     QgsProject,
     QgsVectorFileWriter,
     QgsVectorLayer,
+    QgsWkbTypes,
 )
 
 
@@ -177,6 +179,7 @@ class TopoUaLayerManager:
                 continue
             field_type = field.get('type', 'string').lower()
             qvariant_type = {
+                'boolean': QVariant.Bool,
                 'string': QVariant.String,
                 'integer': QVariant.Int,
                 'double': QVariant.Double,
@@ -269,11 +272,13 @@ class TopoUaLayerManager:
                 if not saved:
                     raise OSError(
                         message or f'Не вдалося записати {qml_path.name}.')
+                self._save_template_specification(
+                    layer, qml_path.with_suffix('.json'))
             self._save_layer_style(layer)
             self._upsert_resource(layer, gpkg_path, qml_path)
             self._upsert_metadata(layer, gpkg_path, normative_id, qml_path)
             return True
-        except (OSError, sqlite3.Error) as error:
+        except (OSError, TypeError, ValueError, sqlite3.Error) as error:
             if report_errors:
                 self._error(
                     f'Не вдалося синхронізувати шар «{layer.name()}» '
@@ -303,6 +308,66 @@ class TopoUaLayerManager:
         finally:
             for name, value in properties.items():
                 layer.setCustomProperty(name, value)
+
+    @classmethod
+    def _save_template_specification(cls, layer, specification_path):
+        fields = []
+        for field in layer.fields():
+            if field.name().lower() == 'fid':
+                continue
+            field_type = cls._field_type_name(field)
+            if field_type is None:
+                raise ValueError(
+                    f'Непідтримуваний тип поля «{field.name()}».')
+            definition = {
+                'name': field.name(),
+                'type': field_type,
+            }
+            if field.length():
+                definition['length'] = field.length()
+            if field.precision():
+                definition['precision'] = field.precision()
+            constraints = field.constraints()
+            if constraints.constraints() & constraints.ConstraintNotNull:
+                definition['not_null'] = True
+            if constraints.constraints() & constraints.ConstraintUnique:
+                definition['unique'] = True
+            fields.append(definition)
+
+        specification = {
+            'name': layer.name(),
+            'geometry': QgsWkbTypes.displayString(layer.wkbType()),
+            'fields': fields,
+        }
+        specification_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary_path = specification_path.with_name(
+            specification_path.name + '.tmp')
+        try:
+            with temporary_path.open('w', encoding='utf-8',
+                                     newline='\n') as file:
+                json.dump(
+                    specification, file, ensure_ascii=False, indent=2)
+                file.write('\n')
+            os.replace(temporary_path, specification_path)
+        except (OSError, TypeError, ValueError):
+            try:
+                temporary_path.unlink()
+            except OSError:
+                pass
+            raise
+
+    @staticmethod
+    def _field_type_name(field):
+        type_names = {
+            QVariant.Bool: 'boolean',
+            QVariant.Int: 'integer',
+            QVariant.LongLong: 'integer',
+            QVariant.Double: 'double',
+            QVariant.Date: 'date',
+            QVariant.DateTime: 'datetime',
+            QVariant.String: 'string',
+        }
+        return type_names.get(field.type())
 
     @staticmethod
     def _save_layer_style(layer):
