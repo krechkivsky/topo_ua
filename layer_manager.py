@@ -304,25 +304,19 @@ class TopoUaLayerManager:
         self._connected_layers.add(layer.id())
         layer.styleChanged.connect(
             lambda layer=layer: self._sync_layer(layer, report_errors=True))
-        layer.editingStopped.connect(
-            lambda layer=layer: self._on_editing_stopped(layer))
+        layer.afterCommitChanges.connect(
+            lambda layer=layer: self._on_commit_completed(layer))
         for signal_name in (
                 'updatedFields',
                 'attributeAdded',
-                'attributeDeleted',
-                'committedAttributeValuesChanges',
-                'committedAttributesAdded',
-                'committedAttributesDeleted',
-                'committedFeaturesAdded',
-                'committedFeaturesRemoved',
-                'committedGeometriesChanges'):
+                'attributeDeleted'):
             signal = getattr(layer, signal_name, None)
             if signal is not None:
                 signal.connect(
                     lambda *args, layer=layer: self._sync_layer(
                         layer, report_errors=True))
 
-    def _on_editing_stopped(self, layer):
+    def _on_commit_completed(self, layer):
         self._sync_layer(layer, report_errors=True)
 
     def _sync_project_layers(self):
@@ -452,7 +446,7 @@ class TopoUaLayerManager:
         result, error = layer.saveStyleToDatabaseV2(
             layer.name(), 'topo_ua normative style', True, None,
             QgsMapLayer.AllStyleCategories)
-        if result != QgsMapLayer.SaveStyleResult.Success:
+        if result & QgsMapLayer.SaveStyleResult.DatabaseWriteFailed:
             raise sqlite3.Error(error or 'QGIS не зберіг QML/SLD у GPKG.')
 
     def _save_metadata(
