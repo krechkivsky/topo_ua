@@ -323,12 +323,6 @@ class TopoUaLayerManager:
                         layer, report_errors=True))
 
     def _on_editing_stopped(self, layer):
-        errors = layer.commitErrors()
-        if errors:
-            message = '\n'.join(str(error) for error in errors)
-            self._error(
-                f'Не вдалося зберегти зміни шару «{layer.name()}» '
-                f'в GeoPackage:\n{message}')
         self._sync_layer(layer, report_errors=True)
 
     def _sync_project_layers(self):
@@ -458,7 +452,7 @@ class TopoUaLayerManager:
         result, error = layer.saveStyleToDatabaseV2(
             layer.name(), 'topo_ua normative style', True, None,
             QgsMapLayer.AllStyleCategories)
-        if error or result != QgsMapLayer.SaveStyleResult.Success:
+        if result != QgsMapLayer.SaveStyleResult.Success:
             raise sqlite3.Error(error or 'QGIS не зберіг QML/SLD у GPKG.')
 
     def _save_metadata(

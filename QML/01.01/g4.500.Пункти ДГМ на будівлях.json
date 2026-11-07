@@ -1,0 +1,10 @@
+{
+  "name": "Пункти ДГМ на будівлях",
+  "geometry": "Point",
+  "fields": [
+    {
+      "name": "Назва",
+      "type": "string"
+    }
+  ]
+}
