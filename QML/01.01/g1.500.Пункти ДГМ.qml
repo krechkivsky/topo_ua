@@ -1,5 +1,5 @@
 <!DOCTYPE qgis PUBLIC 'http://mrcc.com/qgis.dtd' 'SYSTEM'>
-<qgis autoRefreshMode="Disabled" autoRefreshTime="0" hasScaleBasedVisibilityFlag="0" labelsEnabled="1" layerType="Vector" maxScale="0" minScale="100000000" readOnly="0" simplifyAlgorithm="0" simplifyDrawingHints="0" simplifyDrawingTol="1" simplifyLocal="1" simplifyMaxScale="1" styleCategories="AllStyleCategories" symbologyReferenceScale="-1" version="4.2.1-Belém do Pará">
+<qgis autoRefreshMode="Disabled" autoRefreshTime="0" hasScaleBasedVisibilityFlag="0" labelsEnabled="1" layerType="Vector" maxScale="0" minScale="100000000" readOnly="0" simplifyAlgorithm="0" simplifyDrawingHints="1" simplifyDrawingTol="1" simplifyLocal="1" simplifyMaxScale="1" styleCategories="AllStyleCategories" symbologyReferenceScale="-1" version="4.2.1-Belém do Pará">
   <flags>
     <Identifiable>1</Identifiable>
     <Removable>1</Removable>
@@ -528,10 +528,8 @@
         <Option type="QString" value="COALESCE( &quot;n&quot;, '&lt;NULL>' )"/>
       </Option>
       <Option name="embeddedWidgets/count" type="int" value="0"/>
-      <Option name="topo_ua/normative_id" type="QString" value="01.01.g1"/>
-      <Option name="topo_ua/scale_variant" type="QString" value="500"/>
-      <Option name="variableNames"/>
-      <Option name="variableValues"/>
+      <Option name="variableNames" type="invalid"/>
+      <Option name="variableValues" type="invalid"/>
     </Option>
   </customproperties>
   <blendMode>0</blendMode>
@@ -553,21 +551,21 @@
       </editWidget>
     </field>
     <field configurationFlags="0" name="Назва пункту">
-      <editWidget type="TextEdit">
+      <editWidget type="">
         <config>
           <Option/>
         </config>
       </editWidget>
     </field>
     <field configurationFlags="0" name="Чисельник">
-      <editWidget type="TextEdit">
+      <editWidget type="">
         <config>
           <Option/>
         </config>
       </editWidget>
     </field>
     <field configurationFlags="0" name="Знаменник">
-      <editWidget type="TextEdit">
+      <editWidget type="">
         <config>
           <Option/>
         </config>

@@ -3,12 +3,6 @@
   "geometry": "Point",
   "fields": [
     {
-      "name": "fid",
-      "type": "integer",
-      "not_null": true,
-      "unique": true
-    },
-    {
       "name": "n",
       "type": "string"
     }

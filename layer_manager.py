@@ -8,6 +8,7 @@ from qgis.PyQt.QtWidgets import QInputDialog, QMessageBox
 from qgis.core import (
     QgsCoordinateTransformContext,
     QgsField,
+    QgsMapLayer,
     QgsProject,
     QgsVectorFileWriter,
     QgsVectorLayer,
@@ -23,6 +24,13 @@ class TopoUaLayerManager:
     def __init__(self, iface, resource_root):
         self.iface = iface
         self.resource_root = Path(resource_root)
+        self._syncing_layers = set()
+        self._connected_layers = set()
+        QgsProject.instance().projectSaved.connect(
+            self._sync_project_layers)
+        for layer in QgsProject.instance().mapLayers().values():
+            if layer.customProperty('topo_ua/normative_id'):
+                self._connect_layer(layer)
 
     def create_for_group(self, section_number, page_number, group_id):
         project = QgsProject.instance()
@@ -57,6 +65,10 @@ class TopoUaLayerManager:
             if existing.id() not in project.mapLayers():
                 project.addMapLayer(existing)
             existing.setCustomProperty('topo_ua/normative_id', normative_id)
+            existing.setCustomProperty('topo_ua/scale_variant', scale)
+            existing.setCustomProperty('topo_ua/resource_qml', str(qml_path))
+            existing.setCustomProperty('topo_ua/gpkg_path', str(gpkg_path))
+            self._connect_layer(existing)
             return existing
 
         layer = self._create_memory_layer(
@@ -83,6 +95,10 @@ class TopoUaLayerManager:
             return None
         stored_layer.setCustomProperty('topo_ua/normative_id', normative_id)
         stored_layer.setCustomProperty('topo_ua/scale_variant', scale)
+        stored_layer.setCustomProperty(
+            'topo_ua/resource_qml', str(qml_path))
+        stored_layer.setCustomProperty(
+            'topo_ua/gpkg_path', str(gpkg_path))
         project.addMapLayer(stored_layer)
         try:
             self._save_metadata(
@@ -90,6 +106,10 @@ class TopoUaLayerManager:
                 qml_path, specification)
         except sqlite3.Error as error:
             self._error(f'Не вдалося записати метадані GeoPackage: {error}')
+            project.removeMapLayer(stored_layer.id())
+            return None
+        self._connect_layer(stored_layer)
+        if not self._sync_layer(stored_layer, report_errors=True):
             project.removeMapLayer(stored_layer.id())
             return None
         return stored_layer
@@ -153,6 +173,8 @@ class TopoUaLayerManager:
         provider = layer.dataProvider()
         fields = []
         for field in specification['fields']:
+            if field.get('name', '').lower() == 'fid':
+                continue
             field_type = field.get('type', 'string').lower()
             qvariant_type = {
                 'string': QVariant.String,
@@ -193,6 +215,103 @@ class TopoUaLayerManager:
         result = layer.loadNamedStyle(str(qml_path))
         return result[1] if isinstance(result, tuple) else bool(result)
 
+    def _connect_layer(self, layer):
+        if layer.id() in self._connected_layers:
+            return
+        self._connected_layers.add(layer.id())
+        layer.styleChanged.connect(
+            lambda layer=layer: self._sync_layer(layer, report_errors=True))
+        layer.editingStopped.connect(
+            lambda layer=layer: self._on_editing_stopped(layer))
+        for signal_name in (
+                'committedAttributeValuesChanges',
+                'committedAttributesAdded',
+                'committedAttributesDeleted',
+                'committedFeaturesAdded',
+                'committedFeaturesRemoved',
+                'committedGeometriesChanges'):
+            signal = getattr(layer, signal_name, None)
+            if signal is not None:
+                signal.connect(
+                    lambda *args, layer=layer: self._sync_layer(
+                        layer, report_errors=True))
+
+    def _on_editing_stopped(self, layer):
+        errors = layer.commitErrors()
+        if errors:
+            message = '\n'.join(str(error) for error in errors)
+            self._error(
+                f'Не вдалося зберегти зміни шару «{layer.name()}» '
+                f'в GeoPackage:\n{message}')
+        self._sync_layer(layer, report_errors=True)
+
+    def _sync_project_layers(self):
+        project = QgsProject.instance()
+        for layer in project.mapLayers().values():
+            if layer.customProperty('topo_ua/normative_id'):
+                self._connect_layer(layer)
+                self._sync_layer(layer, report_errors=True)
+
+    def _sync_layer(self, layer, report_errors=False):
+        if layer is None or layer.id() in self._syncing_layers:
+            return True
+        normative_id = layer.customProperty('topo_ua/normative_id')
+        gpkg_value = layer.customProperty('topo_ua/gpkg_path')
+        qml_value = layer.customProperty('topo_ua/resource_qml')
+        if not normative_id or not gpkg_value:
+            return True
+        gpkg_path = Path(str(gpkg_value))
+        qml_path = Path(str(qml_value)) if qml_value else None
+        self._syncing_layers.add(layer.id())
+        try:
+            if qml_path is not None:
+                message, saved = self._save_library_style(layer, qml_path)
+                if not saved:
+                    raise OSError(
+                        message or f'Не вдалося записати {qml_path.name}.')
+            self._save_layer_style(layer)
+            self._upsert_resource(layer, gpkg_path, qml_path)
+            self._upsert_metadata(layer, gpkg_path, normative_id, qml_path)
+            return True
+        except (OSError, sqlite3.Error) as error:
+            if report_errors:
+                self._error(
+                    f'Не вдалося синхронізувати шар «{layer.name()}» '
+                    f'з GeoPackage:\n{error}')
+            return False
+        finally:
+            self._syncing_layers.discard(layer.id())
+
+    @staticmethod
+    def _save_library_style(layer, qml_path):
+        property_names = (
+            'topo_ua/normative_id',
+            'topo_ua/scale_variant',
+            'topo_ua/resource_qml',
+            'topo_ua/gpkg_path',
+        )
+        properties = {
+            name: layer.customProperty(name)
+            for name in property_names
+            if layer.customProperty(name, None) is not None
+        }
+        for name in property_names:
+            layer.removeCustomProperty(name)
+        try:
+            return layer.saveNamedStyle(
+                str(qml_path), QgsMapLayer.AllStyleCategories)
+        finally:
+            for name, value in properties.items():
+                layer.setCustomProperty(name, value)
+
+    @staticmethod
+    def _save_layer_style(layer):
+        result, error = layer.saveStyleToDatabaseV2(
+            layer.name(), 'topo_ua normative style', True, None,
+            QgsMapLayer.AllStyleCategories)
+        if error or result != QgsMapLayer.SaveStyleResult.Success:
+            raise sqlite3.Error(error or 'QGIS не зберіг QML/SLD у GPKG.')
+
     def _save_metadata(
             self, gpkg_path, project, layer, normative_id, scale, qml_path,
             specification):
@@ -203,7 +322,9 @@ class TopoUaLayerManager:
                 'scale_variant INTEGER NOT NULL, geometry TEXT NOT NULL, '
                 'qml_name TEXT NOT NULL, spec_name TEXT NOT NULL)')
             connection.execute(
-                'INSERT OR IGNORE INTO topo_ua_layers VALUES (?, ?, ?, ?, ?, ?)',
+                'INSERT OR REPLACE INTO topo_ua_layers '
+                '(normative_id, table_name, scale_variant, geometry, '
+                'qml_name, spec_name) VALUES (?, ?, ?, ?, ?, ?)',
                 (normative_id, layer.name(), int(scale),
                  specification['geometry'], qml_path.name,
                  qml_path.with_suffix('.json').name))
@@ -222,10 +343,47 @@ class TopoUaLayerManager:
                     (marker_path.name, 'image/svg+xml',
                      marker_path.read_bytes()))
             connection.commit()
-        _, error = layer.saveStyleToDatabaseV2(
-            layer.name(), 'topo_ua normative style', True, None)
-        if error:
-            raise sqlite3.Error(error)
+
+    def _upsert_metadata(self, layer, gpkg_path, normative_id, qml_path):
+        if not gpkg_path.is_file():
+            raise OSError(f'Не знайдено GeoPackage: {gpkg_path}')
+        with sqlite3.connect(str(gpkg_path)) as connection:
+            row = connection.execute(
+                'SELECT scale_variant, geometry, qml_name, spec_name '
+                'FROM topo_ua_layers WHERE normative_id = ?',
+                (normative_id,)).fetchone()
+            if row is None:
+                raise sqlite3.Error(
+                    f'Не знайдено метадані шару {normative_id}.')
+            connection.execute(
+                'UPDATE topo_ua_layers SET table_name = ?, '
+                'scale_variant = ?, qml_name = ? '
+                'WHERE normative_id = ?',
+                (layer.name(), int(layer.customProperty(
+                    'topo_ua/scale_variant') or row[0]),
+                 qml_path.name if qml_path else row[2], normative_id))
+            connection.commit()
+
+    @staticmethod
+    def _upsert_resource(layer, gpkg_path, qml_path):
+        if qml_path is None:
+            return
+        marker_path = qml_path.with_suffix('.svg')
+        with sqlite3.connect(str(gpkg_path)) as connection:
+            connection.execute(
+                'CREATE TABLE IF NOT EXISTS topo_ua_resources ('
+                'resource_name TEXT PRIMARY KEY, mime_type TEXT NOT NULL, '
+                'data BLOB NOT NULL)')
+            connection.execute(
+                'INSERT OR REPLACE INTO topo_ua_resources VALUES (?, ?, ?)',
+                (qml_path.name, 'application/x-qgis-qml',
+                 qml_path.read_bytes()))
+            if marker_path.is_file():
+                connection.execute(
+                    'INSERT OR REPLACE INTO topo_ua_resources VALUES (?, ?, ?)',
+                    (marker_path.name, 'image/svg+xml',
+                     marker_path.read_bytes()))
+            connection.commit()
 
     def _working_scale(self, project):
         scale_value = project.property('topo_ua/working_scale')
@@ -246,7 +404,6 @@ class TopoUaLayerManager:
             return None
         project.setProperty('topo_ua/working_scale', selected)
         project.setProperty('topo_ua/working_scale_fixed', True)
-        project.write()
         return selected
 
     @staticmethod
