@@ -6,6 +6,7 @@ from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QAction, QMessageBox
 from qgis.PyQt.QtCore import Qt
 
+from .layer_manager import TopoUaLayerManager
 from .topo_ua_dockwidget import TopoUaDockWidget
 
 
@@ -57,6 +58,8 @@ class TopoUa:
             self.plugin_dir / 'explanation.ini', iface.mainWindow())
         self.action = None
         self.dockwidget = None
+        self.layer_manager = TopoUaLayerManager(
+            iface, self.plugin_dir)
 
     def initGui(self):
         self.action = QAction(
@@ -79,7 +82,8 @@ class TopoUa:
     def run(self):
         if self.dockwidget is None:
             self.dockwidget = TopoUaDockWidget(
-                self.iface.mainWindow(), self.iface, explanations)
+                self.iface.mainWindow(), self.iface, explanations,
+                self.layer_manager)
             self.iface.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea,
                                      self.dockwidget)
         if self.dockwidget.isVisible():

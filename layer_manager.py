@@ -4,7 +4,7 @@ import re
 import sqlite3
 from pathlib import Path
 
-from qgis.PyQt.QtCore import QVariant
+from qgis.PyQt.QtCore import QTimer, QVariant
 from qgis.PyQt.QtWidgets import QInputDialog, QMessageBox
 from qgis.core import (
     QgsCoordinateTransformContext,
@@ -28,9 +28,11 @@ class TopoUaLayerManager:
         self.resource_root = Path(resource_root)
         self._syncing_layers = set()
         self._connected_layers = set()
-        QgsProject.instance().projectSaved.connect(
-            self._sync_project_layers)
-        for layer in QgsProject.instance().mapLayers().values():
+        self.iface.layerTreeView().layerTreeModel().setFilterSettings(None)
+        project = QgsProject.instance()
+        project.projectSaved.connect(self._sync_project_layers)
+        project.layerWasAdded.connect(self._layer_was_added)
+        for layer in project.mapLayers().values():
             if layer.customProperty('topo_ua/normative_id'):
                 self._connect_layer(layer)
 
@@ -319,6 +321,14 @@ class TopoUaLayerManager:
     def _on_commit_completed(self, layer):
         self._sync_layer(layer, report_errors=True)
 
+    def _layer_was_added(self, layer):
+        QTimer.singleShot(
+            0, lambda layer=layer: self._connect_managed_layer(layer))
+
+    def _connect_managed_layer(self, layer):
+        if layer.customProperty('topo_ua/normative_id'):
+            self._connect_layer(layer)
+
     def _sync_project_layers(self):
         project = QgsProject.instance()
         for layer in project.mapLayers().values():
@@ -350,10 +360,10 @@ class TopoUaLayerManager:
             self._upsert_metadata(layer, gpkg_path, normative_id, qml_path)
             return True
         except (OSError, TypeError, ValueError, sqlite3.Error) as error:
-            if report_errors:
-                self._error(
-                    f'Не вдалося синхронізувати шар «{layer.name()}» '
-                    f'з GeoPackage:\n{error}')
+            # if report_errors:
+            #     self._error(
+            #         f'Не вдалося синхронізувати шар «{layer.name()}» '
+            #         f'з GeoPackage:\n{error}')
             return False
         finally:
             self._syncing_layers.discard(layer.id())

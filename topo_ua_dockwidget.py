@@ -255,7 +255,9 @@ class _SvgPageNavigator(QtWidgets.QWidget):
 
 
 class TopoUaDockWidget(QtWidgets.QDockWidget):
-    def __init__(self, parent=None, iface=None, explanations=None):
+    def __init__(
+            self, parent=None, iface=None, explanations=None,
+            layer_manager=None):
         super().__init__('Налаштування', parent)
         self.setObjectName('TopoUaDockWidget')
         self.setAllowedAreas(QtCore.Qt.DockWidgetArea.AllDockWidgetAreas)
@@ -280,7 +282,8 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._svg_graphics_view = None
         self._svg_navigator = None
         self._section_title = 'Налаштування'
-        self._layer_manager = TopoUaLayerManager(iface, Path(__file__).parent)
+        self._layer_manager = layer_manager or TopoUaLayerManager(
+            iface, Path(__file__).parent)
         self._explanations = explanations if explanations is not None else {}
         self._explanation_dialog = None
 

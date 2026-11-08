@@ -695,41 +695,30 @@
         </config>
       </editWidget>
     </field>
-    <field configurationFlags="0" name="Висота кургана">
-      <editWidget type="TextEdit">
-        <config>
-          <Option/>
-        </config>
-      </editWidget>
-    </field>
   </fieldConfiguration>
   <aliases>
     <alias field="fid" index="0" name=""/>
     <alias field="Назва пункту" index="1" name=""/>
     <alias field="Чисельник" index="2" name=""/>
     <alias field="Знаменник" index="3" name=""/>
-    <alias field="Висота кургана" index="4" name=""/>
   </aliases>
   <defaults>
     <default applyOnUpdate="0" expression="" field="fid"/>
     <default applyOnUpdate="0" expression="" field="Назва пункту"/>
     <default applyOnUpdate="0" expression="" field="Чисельник"/>
     <default applyOnUpdate="0" expression="" field="Знаменник"/>
-    <default applyOnUpdate="0" expression="" field="Висота кургана"/>
   </defaults>
   <constraints>
     <constraint constraints="3" exp_strength="0" field="fid" notnull_strength="1" unique_strength="1"/>
     <constraint constraints="0" exp_strength="0" field="Назва пункту" notnull_strength="0" unique_strength="0"/>
     <constraint constraints="0" exp_strength="0" field="Чисельник" notnull_strength="0" unique_strength="0"/>
     <constraint constraints="0" exp_strength="0" field="Знаменник" notnull_strength="0" unique_strength="0"/>
-    <constraint constraints="0" exp_strength="0" field="Висота кургана" notnull_strength="0" unique_strength="0"/>
   </constraints>
   <constraintExpressions>
     <constraint desc="" exp="" field="fid"/>
     <constraint desc="" exp="" field="Назва пункту"/>
     <constraint desc="" exp="" field="Чисельник"/>
     <constraint desc="" exp="" field="Знаменник"/>
-    <constraint desc="" exp="" field="Висота кургана"/>
   </constraintExpressions>
   <expressionfields/>
   <attributeactions>

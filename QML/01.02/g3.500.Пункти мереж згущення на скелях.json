@@ -1,0 +1,22 @@
+{
+  "name": "Пункти мереж згущення на скелях",
+  "geometry": "Point",
+  "fields": [
+    {
+      "name": "Назва пункту",
+      "type": "string"
+    },
+    {
+      "name": "Чисельник",
+      "type": "string"
+    },
+    {
+      "name": "Знаменник",
+      "type": "string"
+    },
+    {
+      "name": "Висота",
+      "type": "string"
+    }
+  ]
+}
