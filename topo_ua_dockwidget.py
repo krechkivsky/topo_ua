@@ -472,8 +472,112 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             index for index, (key, _, _) in enumerate(SECTIONS, 1)
             if key == section_key)
         page_number = self._svg_page_paths[self._svg_page_index].stem
-        self._layer_manager.create_for_group(
+        page_code = page_number.rsplit('.', 1)[-1]
+        normative_id = (
+            f'{section_number:02d}.{int(page_code):02d}.{group_id}')
+
+        # Якщо шар вже є в проєкті — виділити його у дереві шарів
+        existing = self._find_layer_by_normative_id(normative_id)
+        if existing is not None:
+            self._select_layer_in_tree(existing)
+            return existing
+
+        # Створити новий шар
+        if is_developer_mode():
+            return self._dev_create_layer(
+                section_number, page_number, group_id, normative_id)
+
+        layer = self._layer_manager.create_for_group(
             section_number, page_number, group_id)
+        if layer is None:
+            self._offer_developer_mode(normative_id)
+        return layer
+
+    def _find_layer_by_normative_id(self, normative_id):
+        project = QgsProject.instance()
+        for layer in project.mapLayers().values():
+            if layer.customProperty('topo_ua/normative_id') == normative_id:
+                return layer
+        return None
+
+    def _select_layer_in_tree(self, layer):
+        if self._iface is None:
+            return
+        self._iface.setActiveLayer(layer)
+
+    def _dev_create_layer(
+            self, section_number, page_number, group_id, normative_id):
+        project = QgsProject.instance()
+        # 1. Встановити і зафіксувати робочий масштаб
+        scale = self._layer_manager._working_scale(project, force_prompt=True)
+        if scale is None:
+            return None
+        # 2. Запитати тип геометрії створюваного шару
+        geometry_items = [
+            ('Точка (Point)', QgsWkbTypes.Point),
+            ('Лінія (LineString)', QgsWkbTypes.LineString),
+            ('Полігон (Polygon)', QgsWkbTypes.Polygon),
+        ]
+        labels = [label for label, _ in geometry_items]
+        selected_label, accepted = QInputDialog.getItem(
+            None, 'Геометрія шару',
+            'Оберіть тип геометрії створюваного шару:',
+            labels, 0, False)
+        if not accepted:
+            return None
+        geometry = dict(geometry_items)[selected_label]
+        # 3. Відсортований список існуючих шарів вказаної геометрії
+        target_type = QgsWkbTypes.geometryType(geometry)
+        vector_layers = [
+            layer for layer in project.mapLayers().values()
+            if isinstance(layer, QgsVectorLayer) and layer.isValid()
+            and QgsWkbTypes.geometryType(layer.wkbType()) == target_type
+        ]
+        if not vector_layers:
+            self._error(
+                f'У проєкті не знайдено векторних шарів геометрії '
+                f'«{selected_label}».')
+            return None
+        layer_names = sorted(layer.name() for layer in vector_layers)
+        selected_name, accepted = QInputDialog.getItem(
+            None, 'Шар-шаблон', 'Виберіть шар-шаблон:',
+            layer_names, 0, False)
+        if not accepted:
+            return None
+        source_layer = next(
+            layer for layer in vector_layers
+            if layer.name() == selected_name)
+        # 4. Назва нового шару
+        new_name, accepted = QInputDialog.getText(
+            None, 'Назва нового шару', 'Введіть назву нового шару:',
+            text=source_layer.name())
+        new_name = new_name.strip()
+        if not accepted or not new_name:
+            return None
+        # Створити еталонні файли QML/JSON
+        template = self._layer_manager._create_template_from_layer(
+            project, page_number, group_id, scale, normative_id,
+            source_layer=source_layer, new_name=new_name)
+        if template is None:
+            return None
+        # Створити таблиці і шар на основі створеного шаблону
+        return self._layer_manager.create_for_group(
+            section_number, page_number, group_id)
+
+    def _offer_developer_mode(self, normative_id):
+        reply = QMessageBox.question(
+            None, 'topo_ua',
+            f'Для нормативного знака «{normative_id}» відсутній еталонний '
+            f'шаблон QML/JSON у бібліотеці плагіна.\n\n'
+            f'Бажаєте увімкнути «Режим розробника бібліотеки», щоб створити '
+            f'шаблон і шар?',
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        if reply == QMessageBox.StandardButton.Yes:
+            set_developer_mode(True)
+            QMessageBox.information(
+                None, 'topo_ua',
+                'Режим розробника бібліотеки увімкнено.\n'
+                'Знову клацніть на знак, щоб створити шар.')
 
     def _show_group_explanations(self, _group_id, description):
         if description.startswith('0,'):

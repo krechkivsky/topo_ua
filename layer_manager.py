@@ -174,30 +174,33 @@ class TopoUaLayerManager:
         return stored_layer
 
     def _create_template_from_layer(
-            self, project, page_number, group_id, scale, normative_id):
-        vector_layers = [
-            layer for layer in project.mapLayers().values()
-            if isinstance(layer, QgsVectorLayer) and layer.isValid()
-        ]
-        if not vector_layers:
-            self._error(
-                f'Для {normative_id} відсутній шаблон QML/JSON і немає '
-                'векторних шарів у поточному проєкті.')
-            return None
+            self, project, page_number, group_id, scale, normative_id,
+            source_layer=None, new_name=None):
+        if source_layer is None:
+            vector_layers = [
+                layer for layer in project.mapLayers().values()
+                if isinstance(layer, QgsVectorLayer) and layer.isValid()
+            ]
+            if not vector_layers:
+                self._error(
+                    f'Для {normative_id} відсутній шаблон QML/JSON і немає '
+                    'векторних шарів у поточному проєкті.')
+                return None
 
-        layer_names = [layer.name() for layer in vector_layers]
-        selected_name, accepted = QInputDialog.getItem(
-            None, 'Шар-шаблон', 'Виберіть шар-шаблон:',
-            layer_names, 0, False)
-        if not accepted:
-            return None
-        source_layer = vector_layers[layer_names.index(selected_name)]
-        new_name, accepted = QInputDialog.getText(
-            None, 'Назва нового шару', 'Введіть назву нового шару:',
-            text=source_layer.name())
-        new_name = new_name.strip()
-        if not accepted or not new_name:
-            return None
+            layer_names = [layer.name() for layer in vector_layers]
+            selected_name, accepted = QInputDialog.getItem(
+                None, 'Шар-шаблон', 'Виберіть шар-шаблон:',
+                layer_names, 0, False)
+            if not accepted:
+                return None
+            source_layer = vector_layers[layer_names.index(selected_name)]
+        if new_name is None:
+            new_name, accepted = QInputDialog.getText(
+                None, 'Назва нового шару', 'Введіть назву нового шару:',
+                text=source_layer.name())
+            new_name = new_name.strip()
+            if not accepted or not new_name:
+                return None
 
         directory = self.resource_root / 'QML' / page_number
         scale_variant = (
