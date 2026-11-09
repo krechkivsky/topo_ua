@@ -328,7 +328,7 @@ class TopoUaLayerManager:
                 '',
                 int(field.get('length', 0) or 0),
                 int(field.get('precision', 0) or 0)))
-        if not provider.addAttributes(fields):
+        if fields and not provider.addAttributes(fields):
             QMessageBox.critical(
                 None, 'topo_ua',
                 f'Не вдалося створити атрибути для {normative_id}.')

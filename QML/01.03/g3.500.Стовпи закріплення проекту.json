@@ -1,0 +1,10 @@
+{
+  "name": "Стовпи закріплення проекту",
+  "geometry": "Point",
+  "fields": [
+    {
+      "name": "Номер",
+      "type": "string"
+    }
+  ]
+}
