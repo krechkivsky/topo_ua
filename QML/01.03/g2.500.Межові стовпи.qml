@@ -479,16 +479,6 @@ def my_form_open(dialog, layer, feature):
 ]]></editforminitcode>
   <featformsuppress>1</featformsuppress>
   <editorlayout>tablayout</editorlayout>
-  <attributeEditorForm>
-    <labelStyle labelColor="" overrideLabelColor="0" overrideLabelFont="0">
-      <labelFont bold="0" description="Segoe UI,8.3,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0" italic="0" strikethrough="0" style="" underline="0"/>
-    </labelStyle>
-    <attributeEditorField horizontalStretch="0" index="0" name="fid" showLabel="1" verticalStretch="0">
-      <labelStyle labelColor="" overrideLabelColor="0" overrideLabelFont="0">
-        <labelFont bold="0" description="Segoe UI,8.3,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0" italic="0" strikethrough="0" style="" underline="0"/>
-      </labelStyle>
-    </attributeEditorField>
-  </attributeEditorForm>
   <editable>
     <field editable="1" name="fid"/>
     <field editable="1" name="n"/>

@@ -493,7 +493,13 @@ class TopoUaLayerManager:
                         message or f'Не вдалося записати {qml_path.name}.')
                 self._save_template_specification(
                     layer, qml_path.with_suffix('.json'))
-            self._save_layer_style(layer)
+            try:
+                self._save_layer_style(layer)
+            except sqlite3.Error as error:
+                QgsMessageLog.logMessage(
+                    f'Не вдалося зберегти стиль шару «{layer.name()}» '
+                    f'у GeoPackage: {error}',
+                    'topo_ua', Qgis.MessageLevel.Warning)
             self._upsert_resource(layer, gpkg_path, qml_path)
             self._upsert_metadata(layer, gpkg_path, normative_id, qml_path)
             return True

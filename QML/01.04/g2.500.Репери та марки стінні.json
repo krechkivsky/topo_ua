@@ -1,0 +1,10 @@
+{
+  "name": "Репери та марки стінні",
+  "geometry": "Point",
+  "fields": [
+    {
+      "name": "Номер",
+      "type": "string"
+    }
+  ]
+}
