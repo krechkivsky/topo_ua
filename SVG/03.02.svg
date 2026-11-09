@@ -25,9 +25,9 @@
      inkscape:document-units="mm"
      inkscape:zoom="2"
      inkscape:cx="138"
-     inkscape:cy="438.75"
+     inkscape:cy="78.75"
      inkscape:window-width="1280"
-     inkscape:window-height="777"
+     inkscape:window-height="747"
      inkscape:window-x="-8"
      inkscape:window-y="-8"
      inkscape:window-maximized="1"
@@ -461,7 +461,7 @@
     <g
        id="g12">
       <desc
-         id="desc12">89,90</desc>
+         id="desc12">0,89,90</desc>
       <path
          id="path6735"
          d="M 7.5937607,23.143072 H 7.1398536 v -2.589673 h 0.4539071 v 0.134752 H 7.3729249 v 2.320169 h 0.2208358 v 0.134752"
@@ -1091,7 +1091,7 @@
     <g
        id="g13">
       <desc
-         id="desc13">89,91</desc>
+         id="desc13">0,89,91</desc>
       <path
          id="path6883"
          d="m 17.098952,48.449395 h -0.453907 v -2.589674 h 0.453907 v 0.134753 h -0.220837 v 2.320169 h 0.220837 v 0.134752"
@@ -1180,7 +1180,7 @@
     <g
        id="g16">
       <desc
-         id="desc16">89,93</desc>
+         id="desc16">0,89,93</desc>
       <path
          id="path6904"
          d="m 18.449631,125.65394 h -0.453906 v -2.58936 h 0.453906 v 0.13475 h -0.220537 v 2.31986 h 0.220537 v 0.13475"
@@ -1997,7 +1997,7 @@
     <g
        id="g15">
       <desc
-         id="desc15">89</desc>
+         id="desc15">0,89</desc>
       <path
          id="path7160"
          d="M 19.973697,98.422766 H 19.51979 V 95.83309 h 0.453907 v 0.13475 h -0.220538 v 2.320176 h 0.220538 v 0.13475"
@@ -2250,7 +2250,7 @@
     <g
        id="g14">
       <desc
-         id="desc14">92</desc>
+         id="desc14">0,92</desc>
       <path
          id="path7222"
          d="m 26.06011,72.677379 h -0.453907 v -2.589673 h 0.453907 v 0.134752 h -0.220835 v 2.320169 h 0.220835 v 0.134752"

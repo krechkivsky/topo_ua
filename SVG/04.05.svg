@@ -25,9 +25,9 @@
      inkscape:document-units="mm"
      inkscape:zoom="2.8284271"
      inkscape:cx="104.6518"
-     inkscape:cy="557.37693"
+     inkscape:cy="76.54431"
      inkscape:window-width="1280"
-     inkscape:window-height="777"
+     inkscape:window-height="747"
      inkscape:window-x="-8"
      inkscape:window-y="-8"
      inkscape:window-maximized="1"
@@ -1238,7 +1238,7 @@
     <g
        id="g11">
       <desc
-         id="desc11">142,143</desc>
+         id="desc11">0,142,143</desc>
       <path
          id="path27912"
          d="m 29.068004,48.474291 h -0.454239 v -2.511748 h 0.454239 v 0.13042 h -0.220852 v 2.250908 h 0.220852 v 0.13042"
@@ -2166,7 +2166,7 @@
     <g
        id="g12">
       <desc
-         id="desc13">145-147</desc>
+         id="desc13">0,145-147</desc>
       <path
          id="path28137"
          d="M 7.6527617,125.34469 H 7.1988201 v -2.51237 h 0.4539416 v 0.13073 H 7.4319091 v 2.25091 h 0.2208526 v 0.13073"

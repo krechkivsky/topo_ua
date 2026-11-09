@@ -25,9 +25,9 @@
      inkscape:document-units="mm"
      inkscape:zoom="1.848776"
      inkscape:cx="123.86574"
-     inkscape:cy="498.97878"
+     inkscape:cy="152.8038"
      inkscape:window-width="1280"
-     inkscape:window-height="777"
+     inkscape:window-height="747"
      inkscape:window-x="-8"
      inkscape:window-y="-8"
      inkscape:window-maximized="1"
@@ -252,7 +252,7 @@
     <g
        id="g9">
       <desc
-         id="desc9">200</desc>
+         id="desc9">0,200</desc>
       <path
          id="path41255"
          d="m 18.200677,39.539909 h 0.454038 v 0.131056 h -0.220303 v 2.250261 h 0.220303 v 0.131056 h -0.454038 v -2.512373"

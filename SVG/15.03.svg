@@ -24,10 +24,10 @@
      inkscape:deskcolor="#d1d1d1"
      inkscape:document-units="mm"
      inkscape:zoom="2.6145641"
-     inkscape:cx="96.765652"
-     inkscape:cy="567.78107"
-     inkscape:window-width="1920"
-     inkscape:window-height="1027"
+     inkscape:cx="96.574416"
+     inkscape:cy="78.215715"
+     inkscape:window-width="1280"
+     inkscape:window-height="747"
      inkscape:window-x="-8"
      inkscape:window-y="-8"
      inkscape:window-maximized="1"
@@ -361,7 +361,7 @@
     <g
        id="g1">
       <desc
-         id="desc1">545-550</desc>
+         id="desc1">0,545-550</desc>
       <path
          id="path113103"
          d="m 9.2894039,10.530307 h 0.4540366 v 0.130794 H 9.5231387 v 2.245761 h 0.2203018 v 0.130794 H 9.2894039 v -2.507349"
@@ -834,7 +834,7 @@
     <g
        id="g2">
       <desc
-         id="desc2">545-550</desc>
+         id="desc2">0,545-550</desc>
       <path
          id="path113220"
          d="m 24.033504,32.27272 h 0.456723 v 0.130794 h -0.222988 v 2.248544 h 0.222988 v 0.128011 H 24.033504 V 32.27272"
@@ -1895,7 +1895,7 @@
     <g
        id="g3">
       <desc
-         id="desc3">545-550</desc>
+         id="desc3">0,545-550</desc>
       <path
          id="path113484"
          d="m 17.241762,59.992696 h 0.454036 v 0.130794 h -0.220302 v 2.245761 h 0.220302 v 0.130794 h -0.454036 v -2.507349"
@@ -3384,7 +3384,7 @@
     <g
        id="g4">
       <desc
-         id="desc4">545-547,557,558</desc>
+         id="desc4">0,545-547,557,558</desc>
       <path
          id="path113855"
          d="m 18.512527,112.86686 h 0.454037 v 0.1308 h -0.220302 v 2.24575 h 0.220302 v 0.1308 h -0.454037 v -2.50735"
@@ -4433,7 +4433,7 @@
     <g
        id="g5">
       <desc
-         id="desc5">545-547,552</desc>
+         id="desc5">0,545-547,552</desc>
       <path
          id="path114116"
          d="m 19.039101,118.41308 h 0.454037 v 0.13079 h -0.220302 v 2.24855 h 0.220302 v 0.1308 h -0.454037 v -2.51014"
@@ -4745,6 +4745,8 @@
        style="fill:#231f20;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.303812" />
     <g
        id="g6">
+      <desc
+         id="desc6">0,551</desc>
       <path
          id="path114193"
          d="m 11.629438,129.83947 h 0.454037 v 0.12801 h -0.220302 v 2.24855 h 0.220302 v 0.13078 h -0.454037 v -2.50734"
@@ -5029,7 +5031,7 @@
     <g
        id="g7">
       <desc
-         id="desc7">556</desc>
+         id="desc7">0,556</desc>
       <path
          id="path114263"
          d="m 12.89483,140.92078 h 0.454037 v 0.13079 h -0.220302 v 2.24855 h 0.220302 v 0.12801 H 12.89483 v -2.50735"
@@ -5410,7 +5412,7 @@
     <g
        id="g8">
       <desc
-         id="desc8">545-547,557</desc>
+         id="desc8">0,545-547,557</desc>
       <path
          id="path114357"
          d="m 6.2992099,154.47882 h 0.4540365 v 0.1308 H 6.5329446 v 2.24576 h 0.2203018 v 0.1308 H 6.2992099 v -2.50736"

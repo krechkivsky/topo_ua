@@ -169,9 +169,9 @@ class _SvgGraphicsView(QtWidgets.QGraphicsView):
         if (event.button() == QtCore.Qt.MouseButton.LeftButton
                 and self.group_click_callback):
             scene_pos = self.mapToScene(event.position().toPoint())
-            group_id = self._group_at_scene_pos(scene_pos)
-            if group_id:
-                self.group_click_callback(group_id)
+            group = self._group_record_at_scene_pos(scene_pos)
+            if group and not group[3].startswith('0,'):
+                self.group_click_callback(group[0])
         elif (event.button() == QtCore.Qt.MouseButton.RightButton
               and self.group_context_callback):
             scene_pos = self.mapToScene(event.position().toPoint())
@@ -476,6 +476,8 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             section_number, page_number, group_id)
 
     def _show_group_explanations(self, _group_id, description):
+        if description.startswith('0,'):
+            description = description[2:]
         keys, invalid_parts = self._parse_explanation_keys(description)
         fragments = [
             f'{key}. {self._explanations[key]}'

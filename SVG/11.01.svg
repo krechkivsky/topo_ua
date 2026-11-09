@@ -24,10 +24,10 @@
      inkscape:deskcolor="#d1d1d1"
      inkscape:document-units="mm"
      inkscape:zoom="2.7748178"
-     inkscape:cx="136.94593"
-     inkscape:cy="115.50308"
-     inkscape:window-width="1920"
-     inkscape:window-height="1027"
+     inkscape:cx="56.400099"
+     inkscape:cy="576.79463"
+     inkscape:window-width="1280"
+     inkscape:window-height="747"
      inkscape:window-x="-8"
      inkscape:window-y="-8"
      inkscape:window-maximized="1"
@@ -1125,7 +1125,7 @@
     <g
        id="g12">
       <desc
-         id="desc13">463-465</desc>
+         id="desc13">0,463-465</desc>
       <path
          id="path94070"
          d="m 22.319159,24.710958 h -0.453941 v -2.512176 h 0.453941 v 0.130426 h -0.220853 v 2.251014 h 0.220853 v 0.130736"
@@ -1516,7 +1516,7 @@
     <g
        id="g11">
       <desc
-         id="desc12">466</desc>
+         id="desc12">0,466</desc>
       <path
          id="path94165"
          d="m 23.750819,52.398807 h -0.45424 v -2.512178 h 0.45424 v 0.130427 h -0.221151 v 2.251016 h 0.221151 v 0.130735"

@@ -23,11 +23,11 @@
      inkscape:pagecheckerboard="0"
      inkscape:deskcolor="#d1d1d1"
      inkscape:document-units="mm"
-     inkscape:zoom="3.6975521"
-     inkscape:cx="78.430268"
-     inkscape:cy="103.71727"
-     inkscape:window-width="1920"
-     inkscape:window-height="1027"
+     inkscape:zoom="1.8487761"
+     inkscape:cx="37.592439"
+     inkscape:cy="309.66433"
+     inkscape:window-width="1280"
+     inkscape:window-height="747"
      inkscape:window-x="-8"
      inkscape:window-y="-8"
      inkscape:window-maximized="1"
@@ -556,7 +556,7 @@
     <g
        id="g1">
       <desc
-         id="desc1">545-547,556</desc>
+         id="desc1">0,545-547,556</desc>
       <path
          id="path112360"
          d="M 20.93631,27.195447 H 20.4824 v -2.712142 h 0.45391 v 0.141125 h -0.220838 v 2.429892 h 0.220838 v 0.141125"
@@ -673,7 +673,7 @@
     <g
        id="g2">
       <desc
-         id="desc2">545-547,556</desc>
+         id="desc2">0,545-547,556</desc>
       <path
          id="path112388"
          d="M 6.9131372,43.496724 H 6.459227 v -2.712142 h 0.4539102 v 0.141124 H 6.6922999 v 2.429892 h 0.2208373 v 0.141126"
@@ -1074,7 +1074,7 @@
     <g
        id="g3">
       <desc
-         id="desc3">545-547,556</desc>
+         id="desc3">0,545-547,556</desc>
       <path
          id="path112487"
          d="M 6.2145152,60.305648 H 5.7606049 V 57.59384 h 0.4539103 v 0.141126 H 5.9936779 v 2.429557 h 0.2208373 v 0.141125"
@@ -1239,7 +1239,7 @@
     <g
        id="g4">
       <desc
-         id="desc4">545-547,556</desc>
+         id="desc4">0,545-547,556</desc>
       <path
          id="path112527"
          d="m 17.658068,67.627761 h -0.45391 v -2.711806 h 0.45391 v 0.140791 h -0.220837 v 2.429891 h 0.220837 v 0.141124"
@@ -1832,7 +1832,7 @@
     <g
        id="g5">
       <desc
-         id="desc5">545-547,556,557</desc>
+         id="desc5">0,545-547,556,557</desc>
       <path
          id="path112674"
          d="m 14.090352,96.377802 h -0.453911 v -2.711806 h 0.453911 v 0.141124 h -0.220838 v 2.429556 h 0.220838 v 0.141126"

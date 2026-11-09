@@ -24,10 +24,10 @@
      inkscape:deskcolor="#d1d1d1"
      inkscape:document-units="mm"
      inkscape:zoom="1.8487761"
-     inkscape:cx="98.443508"
-     inkscape:cy="470.85205"
+     inkscape:cx="98.443505"
+     inkscape:cy="81.405206"
      inkscape:window-width="1280"
-     inkscape:window-height="777"
+     inkscape:window-height="747"
      inkscape:window-x="-8"
      inkscape:window-y="-8"
      inkscape:window-maximized="1"
@@ -5498,7 +5498,7 @@
     <g
        id="g13">
       <desc
-         id="desc13">100,101</desc>
+         id="desc13">0,100,101</desc>
       <path
          id="path12051"
          d="m 22.800684,119.18878 h 0.454006 v 0.1326 h -0.220287 v 2.27678 h 0.220287 v 0.13259 h -0.454006 v -2.54197"
