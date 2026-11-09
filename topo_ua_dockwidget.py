@@ -10,7 +10,9 @@ from .layer_manager import TopoUaLayerManager
 from .settings import is_developer_mode, set_developer_mode
 
 
-DEBUG = True
+COMMON_TITLE = (
+    'Умовні знаки для топографічних планів масштабів '
+    '1:5000, 1:2000, 1:1000, 1:500')
 
 
 SECTIONS = [
@@ -284,7 +286,6 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._svg_page_layout = None
         self._svg_graphics_view = None
         self._svg_navigator = None
-        self._section_title = 'Налаштування'
         self._layer_manager = layer_manager or TopoUaLayerManager(
             iface, Path(__file__).parent)
         self._explanations = explanations if explanations is not None else {}
@@ -474,20 +475,21 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._layer_manager.create_for_group(
             section_number, page_number, group_id)
 
-    def _show_group_explanations(self, group_id, description):
+    def _show_group_explanations(self, _group_id, description):
         keys, invalid_parts = self._parse_explanation_keys(description)
         fragments = [
             f'{key}. {self._explanations[key]}'
             for key in keys if key in self._explanations
         ]
-        lines = [f'Група SVG: {group_id}', '']
-        if invalid_parts:
-            lines.extend((
-                'Некоректні частини Description: '
-                + ', '.join(invalid_parts),
-                ''))
+        lines = [COMMON_TITLE, '']
+        # if invalid_parts:
+        #     lines.extend((
+        #         'Некоректні частини Description: '
+        #         + ', '.join(invalid_parts),
+        #         ''))
         if not description.strip():
-            lines.append('Для цієї групи нормативні пояснення не задані.')
+            lines.append('Для цієї підгрупи окремі нормативні пояснення не задані.')
+            lines.append('Спільні для всіх підгруп нормативні пояснення у головній групі.')
         elif not fragments:
             lines.append(
                 'Відповідні нормативні пояснення не знайдені.')
@@ -700,10 +702,6 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         svg_state = self._svg_viewers.get(key)
         if svg_state is not None:
             self._activate_svg_state(svg_state)
-        section_title = ('Налаштування' if key == 'settings' else
-                         next(title for section_key, title, _ in SECTIONS
-                              if section_key == key))
-        self._section_title = section_title
         self._update_window_title()
         self._set_active_button(key)
 
@@ -715,30 +713,8 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             if self._svg_graphics_view is not None else 0)
         return int(self.activity_bar.width() + svg_width + frame_width + 0.5)
 
-    def _update_window_title(self, group_id=None):
-        project = QgsProject.instance()
-        scale, _ = project.readEntry('topo_ua', 'working_scale', '')
-        if not scale:
-            legacy = project.property('topo_ua/working_scale')
-            scale = str(legacy) if legacy else ''
-        scale_badge = f' [1:{scale}]' if scale else ''
-
-        if not DEBUG:
-            self.setWindowTitle(f'{self._section_title}{scale_badge}')
-            return
-
-        if self._active_key == 'settings':
-            context = 'Кнопка налаштувань'
-        else:
-            button_number = next(
-                index for index, (key, _, _) in enumerate(SECTIONS, 1)
-                if key == self._active_key)
-            context = f'Кнопка {button_number}'
-            if self._svg_page_paths:
-                context += f' | {self._svg_page_paths[self._svg_page_index].name}'
-        if group_id:
-            context += f' | група: {group_id}'
-        self.setWindowTitle(f'{self._section_title}{scale_badge} | {context}')
+    def _update_window_title(self):
+        self.setWindowTitle(COMMON_TITLE)
 
     @staticmethod
     def _svg_element_records(svg_path, renderer):
@@ -781,7 +757,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             for group_id, _, underlines, _ in self._svg_group_records:
                 for underline in underlines:
                     underline.setVisible(group_id == active_group_id)
-            self._update_window_title(active_group_id)
+            self._update_window_title()
 
     @staticmethod
     def _svg_group_overlays(

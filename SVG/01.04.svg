@@ -8,7 +8,7 @@
    version="1.1"
    id="svg1"
    inkscape:version="1.4.3 (0d15f75, 2025-12-25)"
-   sodipodi:docname="01.03.svg"
+   sodipodi:docname="01.04.svg"
    xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
    xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
    xmlns="http://www.w3.org/2000/svg"
@@ -24,10 +24,10 @@
      inkscape:deskcolor="#d1d1d1"
      inkscape:document-units="mm"
      inkscape:zoom="1.3072821"
-     inkscape:cx="225.65903"
-     inkscape:cy="71.522437"
+     inkscape:cx="225.65902"
+     inkscape:cy="438.69644"
      inkscape:window-width="1280"
-     inkscape:window-height="747"
+     inkscape:window-height="777"
      inkscape:window-x="-8"
      inkscape:window-y="-8"
      inkscape:window-maximized="1"
@@ -879,6 +879,8 @@
     </g>
     <g
        id="g4">
+      <desc
+         id="desc1">44</desc>
       <path
          id="path2092"
          d="m 9.0750664,119.91276 h -0.681904 v -0.0963 h 0.2242121 v -1.61073 H 7.5429498 v 1.61073 h 0.2242121 v 0.0963 H 7.085258 v -0.0963 h 0.2242121 v -1.66382 H 7.085258 v -0.0966 h 1.9898084 v 0.0966 H 8.8508542 v 1.66382 h 0.2242122 v 0.0963"

@@ -400,8 +400,8 @@
         <Option type="QString" value="&quot;n&quot;"/>
       </Option>
       <Option name="embeddedWidgets/count" type="int" value="0"/>
-      <Option name="variableNames"/>
-      <Option name="variableValues"/>
+      <Option name="variableNames" type="invalid"/>
+      <Option name="variableValues" type="invalid"/>
     </Option>
   </customproperties>
   <blendMode>0</blendMode>
@@ -418,7 +418,10 @@
     <field configurationFlags="0" name="fid">
       <editWidget type="TextEdit">
         <config>
-          <Option/>
+          <Option type="Map">
+            <Option name="IsMultiline" type="bool" value="false"/>
+            <Option name="UseHtml" type="bool" value="false"/>
+          </Option>
         </config>
       </editWidget>
     </field>
@@ -426,6 +429,9 @@
   <aliases>
     <alias field="fid" index="0" name=""/>
   </aliases>
+  <splitPolicies>
+    <policy field="fid" policy="DefaultValue"/>
+  </splitPolicies>
   <defaults>
     <default applyOnUpdate="0" expression="" field="fid"/>
   </defaults>
@@ -471,8 +477,8 @@ def my_form_open(dialog, layer, feature):
     geom = feature.geometry()
     control = dialog.findChild(QWidget, "MyLineEdit")
 ]]></editforminitcode>
-  <featformsuppress>0</featformsuppress>
-  <editorlayout>generatedlayout</editorlayout>
+  <featformsuppress>1</featformsuppress>
+  <editorlayout>tablayout</editorlayout>
   <editable>
     <field editable="1" name="fid"/>
     <field editable="1" name="n"/>

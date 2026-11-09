@@ -627,7 +627,7 @@ class TopoUaLayerManager:
         result, error = layer.saveStyleToDatabaseV2(
             layer.name(), 'topo_ua normative style', True, None,
             QgsMapLayer.AllStyleCategories)
-        if result & QgsMapLayer.SaveStyleResult.DatabaseWriteFailed:
+        if result != QgsMapLayer.SaveStyleResult.Success:
             raise sqlite3.Error(error or 'QGIS не зберіг QML/SLD у GPKG.')
 
     def _save_metadata(
