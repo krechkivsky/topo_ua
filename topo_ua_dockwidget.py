@@ -2,10 +2,12 @@ from pathlib import Path
 from statistics import median
 from xml.etree import ElementTree
 
+from qgis.core import QgsProject
 from qgis.PyQt import QtCore, QtGui, QtWidgets
 from qgis.PyQt.QtSvg import QSvgRenderer
 
 from .layer_manager import TopoUaLayerManager
+from .settings import is_developer_mode, set_developer_mode
 
 
 DEBUG = True
@@ -260,6 +262,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             layer_manager=None):
         super().__init__('Налаштування', parent)
         self.setObjectName('TopoUaDockWidget')
+        self._iface = iface
         self.setAllowedAreas(QtCore.Qt.DockWidgetArea.AllDockWidgetAreas)
         self._collapsed = False
         self._active_key = None
@@ -364,7 +367,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             QtWidgets.QSizePolicy.Policy.Ignored,
             QtWidgets.QSizePolicy.Policy.Preferred)
         settings_layout = QtWidgets.QVBoxLayout(settings_page)
-        settings_layout.addStretch(1)
+        self._setup_settings_page(settings_page, settings_layout)
         self._pages['settings'] = settings_page
         settings_button.clicked.connect(lambda: self.show_section('settings'))
 
@@ -508,6 +511,120 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._explanation_dialog.raise_()
         self._explanation_dialog.activateWindow()
 
+    def _setup_settings_page(self, page, layout):
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(12)
+
+        title = QtWidgets.QLabel('Налаштування плагіна topo_ua')
+        font = title.font()
+        font.setBold(True)
+        font.setPointSize(font.pointSize() + 1)
+        title.setFont(font)
+        layout.addWidget(title)
+
+        mode_group = QtWidgets.QGroupBox('Режим роботи плагіна')
+        mode_group_layout = QtWidgets.QVBoxLayout(mode_group)
+        mode_group_layout.setContentsMargins(10, 10, 10, 10)
+        mode_group_layout.setSpacing(8)
+
+        self._dev_mode_checkbox = QtWidgets.QCheckBox(
+            'Режим розробника бібліотеки (Authoring Mode)')
+        self._dev_mode_checkbox.setChecked(is_developer_mode())
+        self._dev_mode_checkbox.toggled.connect(self._on_dev_mode_toggled)
+        mode_group_layout.addWidget(self._dev_mode_checkbox)
+
+        self._dev_mode_info = QtWidgets.QLabel()
+        self._dev_mode_info.setWordWrap(True)
+        self._dev_mode_info.setStyleSheet('color: #555555; font-size: 11px;')
+        mode_group_layout.addWidget(self._dev_mode_info)
+
+        self._btn_save_template = QtWidgets.QPushButton(
+            'Зберегти активний шар як еталон бібліотеки')
+        self._btn_save_template.setToolTip(
+            'Записує поточний стиль та поля вибраного шару в еталонні файли QML/JSON у каталозі плагіна')
+        self._btn_save_template.clicked.connect(
+            self._save_active_layer_as_template)
+        mode_group_layout.addWidget(self._btn_save_template)
+
+        self._update_dev_mode_ui(is_developer_mode())
+
+        layout.addWidget(mode_group)
+
+        scale_group = QtWidgets.QGroupBox(
+            'Робочий масштаб плану (Порядок 1:5000 ... 1:500)')
+        scale_group_layout = QtWidgets.QVBoxLayout(scale_group)
+        scale_group_layout.setContentsMargins(10, 10, 10, 10)
+        scale_group_layout.setSpacing(8)
+
+        self._scale_info = QtWidgets.QLabel()
+        self._scale_info.setWordWrap(True)
+        self._update_scale_info()
+        scale_group_layout.addWidget(self._scale_info)
+
+        btn_change_scale = QtWidgets.QPushButton(
+            'Встановити / закріпити робочий масштаб плану')
+        btn_change_scale.setToolTip(
+            'Задає або змінює нормативний масштаб для автоматичного вибору символіки шарів')
+        btn_change_scale.clicked.connect(self._change_working_scale)
+        scale_group_layout.addWidget(btn_change_scale)
+
+        layout.addWidget(scale_group)
+        layout.addStretch(1)
+
+    def _update_scale_info(self):
+        project = QgsProject.instance()
+        scale, _ = project.readEntry('topo_ua', 'working_scale', '')
+        fixed, _ = project.readBoolEntry('topo_ua', 'working_scale_fixed', False)
+        if not scale or not fixed:
+            legacy = project.property('topo_ua/working_scale')
+            if legacy and str(project.property('topo_ua/working_scale_fixed')).lower() == 'true':
+                scale = str(legacy)
+                fixed = True
+        if scale and fixed:
+            self._scale_info.setText(
+                f'<b>Поточний зафіксований масштаб:</b> 1:{scale}<br>'
+                f'<span style="color: #2e7d32;">✓ Масштаб закріплено для плану. '
+                f'Символіка вибирається за варіантом 1:{scale}.</span>')
+        else:
+            self._scale_info.setText(
+                '<b>Масштаб плану:</b> <span style="color: #c62828;">не зафіксовано</span><br>'
+                'При кліку на знаку плагін вимагатиме обрати та закріпити масштаб (1:500, 1:1000, 1:2000, 1:5000).')
+
+    def _change_working_scale(self):
+        project = QgsProject.instance()
+        self._layer_manager._working_scale(project, force_prompt=True)
+        self._update_scale_info()
+        self._update_window_title()
+
+    def _update_dev_mode_ui(self, enabled):
+        if enabled:
+            self._dev_mode_info.setText(
+                '<b>Увімкнено режим розробника бібліотеки:</b><br>'
+                'Зміни шарів та збереження проєкту дозволяють оновлювати еталонні '
+                'файли QML/JSON у бібліотеці плагіна.<br>'
+                'Також увімкнено створення нових шаблонів з довільних шарів проєкту.')
+            self._btn_save_template.setVisible(True)
+        else:
+            self._dev_mode_info.setText(
+                '<b>Режим створення плану (за замовчуванням):</b><br>'
+                'Еталонна бібліотека плагіна надійно захищена від випадкових змін. '
+                'Всі налаштування стилів, символіка та поля зберігаються виключно '
+                'у GeoPackage вашого плану.')
+            self._btn_save_template.setVisible(False)
+
+    def _on_dev_mode_toggled(self, checked):
+        set_developer_mode(checked)
+        self._update_dev_mode_ui(checked)
+
+    def _save_active_layer_as_template(self):
+        layer = self._iface.activeLayer() if self._iface else None
+        if layer is None:
+            QtWidgets.QMessageBox.warning(
+                self, 'topo_ua',
+                'Виберіть шар topo_ua у панелі шарів QGIS перед збереженням.')
+            return
+        self._layer_manager.save_layer_as_library_template(layer)
+
     @staticmethod
     def _parse_explanation_keys(description):
         keys = []
@@ -578,6 +695,8 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             return
         self._active_key = key
         self.stack.setCurrentWidget(self._pages[key])
+        if key == 'settings':
+            self._update_scale_info()
         svg_state = self._svg_viewers.get(key)
         if svg_state is not None:
             self._activate_svg_state(svg_state)
@@ -597,8 +716,15 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         return int(self.activity_bar.width() + svg_width + frame_width + 0.5)
 
     def _update_window_title(self, group_id=None):
+        project = QgsProject.instance()
+        scale, _ = project.readEntry('topo_ua', 'working_scale', '')
+        if not scale:
+            legacy = project.property('topo_ua/working_scale')
+            scale = str(legacy) if legacy else ''
+        scale_badge = f' [1:{scale}]' if scale else ''
+
         if not DEBUG:
-            self.setWindowTitle(self._section_title)
+            self.setWindowTitle(f'{self._section_title}{scale_badge}')
             return
 
         if self._active_key == 'settings':
@@ -612,7 +738,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
                 context += f' | {self._svg_page_paths[self._svg_page_index].name}'
         if group_id:
             context += f' | група: {group_id}'
-        self.setWindowTitle(f'{self._section_title} | {context}')
+        self.setWindowTitle(f'{self._section_title}{scale_badge} | {context}')
 
     @staticmethod
     def _svg_element_records(svg_path, renderer):

@@ -1,0 +1,14 @@
+{
+  "name": "Точки зйомочних мереж на кутах",
+  "geometry": "Point",
+  "fields": [
+    {
+      "name": "Назва пункту",
+      "type": "string"
+    },
+    {
+      "name": "Висота",
+      "type": "string"
+    }
+  ]
+}

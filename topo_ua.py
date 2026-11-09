@@ -70,6 +70,9 @@ class TopoUa:
         self.iface.addToolBarIcon(self.action)
 
     def unload(self):
+        if self.layer_manager:
+            self.layer_manager.unload()
+            self.layer_manager = None
         if self.action:
             self.iface.removePluginMenu('&topo_ua', self.action)
             self.iface.removeToolBarIcon(self.action)
@@ -80,6 +83,9 @@ class TopoUa:
             self.dockwidget = None
 
     def run(self):
+        if self.layer_manager is None:
+            self.layer_manager = TopoUaLayerManager(
+                self.iface, self.plugin_dir)
         if self.dockwidget is None:
             self.dockwidget = TopoUaDockWidget(
                 self.iface.mainWindow(), self.iface, explanations,

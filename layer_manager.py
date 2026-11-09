@@ -7,14 +7,18 @@ from pathlib import Path
 from qgis.PyQt.QtCore import QTimer, QVariant
 from qgis.PyQt.QtWidgets import QInputDialog, QMessageBox
 from qgis.core import (
+    Qgis,
     QgsCoordinateTransformContext,
     QgsField,
     QgsMapLayer,
+    QgsMessageLog,
     QgsProject,
     QgsVectorFileWriter,
     QgsVectorLayer,
     QgsWkbTypes,
 )
+
+from .settings import is_developer_mode
 
 
 _QML_NAME_RE = re.compile(
@@ -26,15 +30,58 @@ class TopoUaLayerManager:
     def __init__(self, iface, resource_root):
         self.iface = iface
         self.resource_root = Path(resource_root)
+        self._is_active = True
         self._syncing_layers = set()
         self._connected_layers = set()
-        self.iface.layerTreeView().layerTreeModel().setFilterSettings(None)
+        self._pending_sync_layers = set()
+
+        self._sync_timer = QTimer()
+        self._sync_timer.setSingleShot(True)
+        self._sync_timer.setInterval(250)
+        self._sync_timer.timeout.connect(self._process_pending_sync)
+
+        if self.iface and hasattr(self.iface, 'layerTreeView'):
+            tree_view = self.iface.layerTreeView()
+            if tree_view and tree_view.layerTreeModel():
+                tree_view.layerTreeModel().setFilterSettings(None)
+
         project = QgsProject.instance()
         project.projectSaved.connect(self._sync_project_layers)
         project.layerWasAdded.connect(self._layer_was_added)
+        project.layersWillBeRemoved.connect(self._on_layers_removed)
+        project.cleared.connect(self._on_project_cleared)
+
         for layer in project.mapLayers().values():
             if layer.customProperty('topo_ua/normative_id'):
                 self._connect_layer(layer)
+
+    def unload(self):
+        """Disconnect all project signals and layer listeners on plugin unload."""
+        self._is_active = False
+        if hasattr(self, '_sync_timer'):
+            self._sync_timer.stop()
+
+        project = QgsProject.instance()
+        try:
+            project.projectSaved.disconnect(self._sync_project_layers)
+        except (TypeError, RuntimeError):
+            pass
+        try:
+            project.layerWasAdded.disconnect(self._layer_was_added)
+        except (TypeError, RuntimeError):
+            pass
+        try:
+            project.layersWillBeRemoved.disconnect(self._on_layers_removed)
+        except (TypeError, RuntimeError):
+            pass
+        try:
+            project.cleared.disconnect(self._on_project_cleared)
+        except (TypeError, RuntimeError):
+            pass
+
+        self._connected_layers.clear()
+        self._syncing_layers.clear()
+        self._pending_sync_layers.clear()
 
     def create_for_group(self, section_number, page_number, group_id):
         project = QgsProject.instance()
@@ -54,6 +101,13 @@ class TopoUaLayerManager:
         qml_path = self._find_qml(page_directory, group_id, scale)
         spec_path = qml_path.with_suffix('.json') if qml_path else None
         if qml_path is None or not spec_path.is_file():
+            if not is_developer_mode():
+                self._error(
+                    f'Для нормативного знака {normative_id} відсутній еталонний '
+                    'шаблон QML/JSON у бібліотеці плагіна.\n\n'
+                    'Якщо ви формуєте бібліотеку умовних знаків, увімкніть '
+                    '«Режим розробника бібліотеки» на вкладці «Налаштування».')
+                return None
             template = self._create_template_from_layer(
                 project, page_directory, group_id, scale, normative_id)
             if template is None:
@@ -283,14 +337,41 @@ class TopoUaLayerManager:
         return layer
 
     @staticmethod
-    def _write_layer(layer, gpkg_path, layer_name):
+    def _connect_sqlite(gpkg_path):
+        connection = sqlite3.connect(str(gpkg_path), timeout=20.0)
+        connection.execute('PRAGMA busy_timeout = 20000;')
+        return connection
+
+    @classmethod
+    def _table_exists(cls, gpkg_path, table_name):
+        if not gpkg_path.is_file():
+            return False
+        try:
+            with cls._connect_sqlite(gpkg_path) as connection:
+                row = connection.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?",
+                    (table_name,)).fetchone()
+                return row is not None
+        except sqlite3.Error:
+            return False
+
+    @classmethod
+    def _write_layer(cls, layer, gpkg_path, layer_name):
         options = QgsVectorFileWriter.SaveVectorOptions()
         options.driverName = 'GPKG'
         options.layerName = layer_name
-        options.actionOnExistingFile = (
-            QgsVectorFileWriter.CreateOrOverwriteFile
-            if not gpkg_path.exists()
-            else QgsVectorFileWriter.CreateOrOverwriteLayer)
+        if not gpkg_path.exists():
+            options.actionOnExistingFile = QgsVectorFileWriter.CreateOrOverwriteFile
+        else:
+            if cls._table_exists(gpkg_path, layer_name):
+                reply = QMessageBox.question(
+                    None, 'Увага: таблиця вже існує',
+                    f'У файлі GeoPackage вже існує шар «{layer_name}».\n'
+                    'Бажаєте перезаписати його (наявні геодезичні дані буде замінено)?',
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+                if reply != QMessageBox.StandardButton.Yes:
+                    return 'Користувач скасував перезапис існуючого шару.'
+            options.actionOnExistingFile = QgsVectorFileWriter.CreateOrOverwriteLayer
         result = QgsVectorFileWriter.writeAsVectorFormatV3(
             layer, str(gpkg_path), QgsCoordinateTransformContext(), options)
         return result[1] if result[0] != QgsVectorFileWriter.NoError else None
@@ -301,13 +382,18 @@ class TopoUaLayerManager:
         return result[1] if isinstance(result, tuple) else bool(result)
 
     def _connect_layer(self, layer):
-        if layer.id() in self._connected_layers:
+        if not self._is_active or layer is None:
             return
-        self._connected_layers.add(layer.id())
+        layer_id = layer.id()
+        if layer_id in self._connected_layers:
+            return
+        self._connected_layers.add(layer_id)
+
+        # Connect using layer_id string to avoid retaining dead C++ pointer
         layer.styleChanged.connect(
-            lambda layer=layer: self._sync_layer(layer, report_errors=True))
+            lambda lid=layer_id: self._on_layer_changed(lid))
         layer.afterCommitChanges.connect(
-            lambda layer=layer: self._on_commit_completed(layer))
+            lambda lid=layer_id: self._on_layer_changed(lid))
         for signal_name in (
                 'updatedFields',
                 'attributeAdded',
@@ -315,21 +401,73 @@ class TopoUaLayerManager:
             signal = getattr(layer, signal_name, None)
             if signal is not None:
                 signal.connect(
-                    lambda *args, layer=layer: self._sync_layer(
-                        layer, report_errors=True))
+                    lambda *args, lid=layer_id: self._on_layer_changed(lid))
 
-    def _on_commit_completed(self, layer):
-        self._sync_layer(layer, report_errors=True)
+    def _on_layer_changed(self, layer_id):
+        if not self._is_active:
+            return
+        project = QgsProject.instance()
+        layer = project.mapLayer(layer_id)
+        if layer is None or not layer.isValid():
+            self._connected_layers.discard(layer_id)
+            self._pending_sync_layers.discard(layer_id)
+            return
+        self._queue_layer_sync(layer_id)
+
+    def _queue_layer_sync(self, layer_id):
+        self._pending_sync_layers.add(layer_id)
+        if hasattr(self, '_sync_timer'):
+            self._sync_timer.start(250)
+
+    def _process_pending_sync(self):
+        if not self._is_active:
+            return
+        project = QgsProject.instance()
+        pending_ids = list(self._pending_sync_layers)
+        self._pending_sync_layers.clear()
+        for layer_id in pending_ids:
+            layer = project.mapLayer(layer_id)
+            if layer is not None and layer.isValid():
+                self._sync_layer(layer, report_errors=False)
+            else:
+                self._connected_layers.discard(layer_id)
+
+    def _on_layers_removed(self, layer_ids):
+        for layer_id in layer_ids:
+            self._connected_layers.discard(layer_id)
+            self._syncing_layers.discard(layer_id)
+            self._pending_sync_layers.discard(layer_id)
+
+    def _on_project_cleared(self):
+        if hasattr(self, '_sync_timer'):
+            self._sync_timer.stop()
+        self._connected_layers.clear()
+        self._syncing_layers.clear()
+        self._pending_sync_layers.clear()
 
     def _layer_was_added(self, layer):
+        if not self._is_active or layer is None:
+            return
+        layer_id = layer.id()
         QTimer.singleShot(
-            0, lambda layer=layer: self._connect_managed_layer(layer))
+            0, lambda lid=layer_id: self._connect_managed_layer_by_id(lid))
 
-    def _connect_managed_layer(self, layer):
-        if layer.customProperty('topo_ua/normative_id'):
-            self._connect_layer(layer)
+    def _connect_managed_layer_by_id(self, layer_id):
+        if not self._is_active:
+            return
+        project = QgsProject.instance()
+        layer = project.mapLayer(layer_id)
+        if layer is not None and layer.isValid():
+            if layer.customProperty('topo_ua/normative_id'):
+                self._connect_layer(layer)
 
     def _sync_project_layers(self):
+        if not self._is_active:
+            return
+        if hasattr(self, '_sync_timer') and self._sync_timer.isActive():
+            self._sync_timer.stop()
+            self._process_pending_sync()
+
         project = QgsProject.instance()
         for layer in project.mapLayers().values():
             if layer.customProperty('topo_ua/normative_id'):
@@ -348,7 +486,7 @@ class TopoUaLayerManager:
         qml_path = Path(str(qml_value)) if qml_value else None
         self._syncing_layers.add(layer.id())
         try:
-            if qml_path is not None:
+            if is_developer_mode() and qml_path is not None:
                 message, saved = self._save_library_style(layer, qml_path)
                 if not saved:
                     raise OSError(
@@ -360,13 +498,46 @@ class TopoUaLayerManager:
             self._upsert_metadata(layer, gpkg_path, normative_id, qml_path)
             return True
         except (OSError, TypeError, ValueError, sqlite3.Error) as error:
-            # if report_errors:
-            #     self._error(
-            #         f'Не вдалося синхронізувати шар «{layer.name()}» '
-            #         f'з GeoPackage:\n{error}')
+            QgsMessageLog.logMessage(
+                f'Не вдалося синхронізувати шар «{layer.name()}» з GeoPackage:\n{error}',
+                'topo_ua',
+                Qgis.MessageLevel.Warning)
+            if report_errors:
+                self._error(
+                    f'Не вдалося синхронізувати шар «{layer.name()}» '
+                    f'з GeoPackage:\n{error}')
             return False
         finally:
             self._syncing_layers.discard(layer.id())
+
+    def save_layer_as_library_template(self, layer):
+        """Explicitly save the layer's current style and schema as the reference library template."""
+        if layer is None or not layer.isValid():
+            self._error('Виберіть дійсний векторний шар.')
+            return False
+        normative_id = layer.customProperty('topo_ua/normative_id')
+        qml_value = layer.customProperty('topo_ua/resource_qml')
+        if not normative_id or not qml_value:
+            self._error(
+                f'Шар «{layer.name()}» не має прив’язки до нормативного знака topo_ua.')
+            return False
+        qml_path = Path(str(qml_value))
+        try:
+            message, saved = self._save_library_style(layer, qml_path)
+            if not saved:
+                raise OSError(
+                    message or f'Не вдалося записати {qml_path.name}.')
+            self._save_template_specification(
+                layer, qml_path.with_suffix('.json'))
+            QMessageBox.information(
+                None, 'topo_ua',
+                f'Еталонний стиль та специфікацію для {normative_id} успішно '
+                f'збережено у бібліотеку плагіна:\n{qml_path.name}')
+            return True
+        except (OSError, TypeError, ValueError) as error:
+            self._error(
+                f'Не вдалося зберегти еталонний шаблон:\n{error}')
+            return False
 
     @staticmethod
     def _save_library_style(layer, qml_path):
@@ -462,7 +633,7 @@ class TopoUaLayerManager:
     def _save_metadata(
             self, gpkg_path, project, layer, normative_id, scale, qml_path,
             specification):
-        with sqlite3.connect(str(gpkg_path)) as connection:
+        with self._connect_sqlite(gpkg_path) as connection:
             connection.execute(
                 'CREATE TABLE IF NOT EXISTS topo_ua_layers ('
                 'normative_id TEXT PRIMARY KEY, table_name TEXT NOT NULL, '
@@ -494,7 +665,7 @@ class TopoUaLayerManager:
     def _upsert_metadata(self, layer, gpkg_path, normative_id, qml_path):
         if not gpkg_path.is_file():
             raise OSError(f'Не знайдено GeoPackage: {gpkg_path}')
-        with sqlite3.connect(str(gpkg_path)) as connection:
+        with self._connect_sqlite(gpkg_path) as connection:
             row = connection.execute(
                 'SELECT scale_variant, geometry, qml_name, spec_name '
                 'FROM topo_ua_layers WHERE normative_id = ?',
@@ -511,12 +682,11 @@ class TopoUaLayerManager:
                  qml_path.name if qml_path else row[2], normative_id))
             connection.commit()
 
-    @staticmethod
-    def _upsert_resource(layer, gpkg_path, qml_path):
+    def _upsert_resource(self, layer, gpkg_path, qml_path):
         if qml_path is None:
             return
         marker_path = qml_path.with_suffix('.svg')
-        with sqlite3.connect(str(gpkg_path)) as connection:
+        with self._connect_sqlite(gpkg_path) as connection:
             connection.execute(
                 'CREATE TABLE IF NOT EXISTS topo_ua_resources ('
                 'resource_name TEXT PRIMARY KEY, mime_type TEXT NOT NULL, '
@@ -532,33 +702,91 @@ class TopoUaLayerManager:
                      marker_path.read_bytes()))
             connection.commit()
 
-    def _working_scale(self, project):
-        scale_value = project.property('topo_ua/working_scale')
-        fixed = project.property('topo_ua/working_scale_fixed')
-        scale = '' if scale_value is None else str(scale_value)
-        if scale in _VALID_SCALES and str(fixed).lower() == 'true':
-            return scale
-        answer = QMessageBox.question(
-            None, 'Робочий масштаб',
-            'Робочий масштаб проєкту не зафіксований. Встановити його зараз?',
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-        if answer != QMessageBox.StandardButton.Yes:
-            return None
-        selected, accepted = QInputDialog.getItem(
-            None, 'Робочий масштаб', 'Масштаб 1:',
-            list(_VALID_SCALES), 0, False)
-        if not accepted:
-            return None
-        project.setProperty('topo_ua/working_scale', selected)
-        project.setProperty('topo_ua/working_scale_fixed', True)
-        return selected
+    def _working_scale(self, project, force_prompt=False):
+        if not force_prompt:
+            # 1. Check persistent QgsProject entries
+            scale, has_scale = project.readEntry('topo_ua', 'working_scale', '')
+            fixed, has_fixed = project.readBoolEntry('topo_ua', 'working_scale_fixed', False)
 
-    @staticmethod
-    def _find_existing(gpkg_path, normative_id, project):
+            # 2. Check in-memory property fallback
+            if not scale or not fixed:
+                legacy_scale = project.property('topo_ua/working_scale')
+                legacy_fixed = project.property('topo_ua/working_scale_fixed')
+                if legacy_scale and str(legacy_fixed).lower() == 'true':
+                    scale = str(legacy_scale)
+                    fixed = True
+
+            # 3. Check existing project GeoPackage metadata
+            if not scale or not fixed:
+                if project.fileName():
+                    gpkg_path = Path(project.fileName()).with_suffix('.gpkg')
+                    if gpkg_path.is_file():
+                        try:
+                            with self._connect_sqlite(gpkg_path) as conn:
+                                row = conn.execute(
+                                    'SELECT scale_variant FROM topo_ua_layers '
+                                    'WHERE scale_variant IS NOT NULL LIMIT 1').fetchone()
+                                if row and str(row[0]) in _VALID_SCALES:
+                                    scale = str(row[0])
+                                    fixed = True
+                        except sqlite3.Error:
+                            pass
+
+            # 4. If valid scale is already fixed, synchronize and return
+            if scale in _VALID_SCALES and fixed:
+                project.writeEntry('topo_ua', 'working_scale', scale)
+                project.writeEntry('topo_ua', 'working_scale_fixed', True)
+                project.setProperty('topo_ua/working_scale', scale)
+                project.setProperty('topo_ua/working_scale_fixed', True)
+                return scale
+
+        # 5. Scale is not set or force_prompt requested:
+        default_index = 0
+        if self.iface and hasattr(self.iface, 'mapCanvas') and self.iface.mapCanvas():
+            try:
+                canvas_scale = round(self.iface.mapCanvas().scale())
+                for idx, s in enumerate(_VALID_SCALES):
+                    if abs(canvas_scale - int(s)) < int(s) * 0.35:
+                        default_index = idx
+                        break
+            except Exception:
+                pass
+
+        selected, accepted = QInputDialog.getItem(
+            None, 'Робочий масштаб плану',
+            'Відповідно до Порядку топографічного знімання,\n'
+            'встановіть та закріпіть робочий масштаб плану:',
+            [f'1:{s}' for s in _VALID_SCALES], default_index, False)
+        if not accepted or not selected:
+            self._error(
+                'Для вибору відповідного умовного знака та створення шару '
+                'необхідно встановити та закріпити один із допустимих масштабів '
+                '(1:500, 1:1000, 1:2000, 1:5000).')
+            return None
+
+        clean_scale = selected.replace('1:', '').strip()
+        if clean_scale not in _VALID_SCALES:
+            return None
+
+        project.writeEntry('topo_ua', 'working_scale', clean_scale)
+        project.writeEntry('topo_ua', 'working_scale_fixed', True)
+        project.setProperty('topo_ua/working_scale', clean_scale)
+        project.setProperty('topo_ua/working_scale_fixed', True)
+
+        if self.iface and hasattr(self.iface, 'mapCanvas') and self.iface.mapCanvas():
+            try:
+                self.iface.mapCanvas().zoomScale(float(clean_scale))
+            except Exception:
+                pass
+
+        return clean_scale
+
+    @classmethod
+    def _find_existing(cls, gpkg_path, normative_id, project):
         if not gpkg_path.is_file():
             return None
         try:
-            with sqlite3.connect(str(gpkg_path)) as connection:
+            with cls._connect_sqlite(gpkg_path) as connection:
                 row = connection.execute(
                     'SELECT table_name FROM topo_ua_layers '
                     'WHERE normative_id = ?', (normative_id,)).fetchone()
