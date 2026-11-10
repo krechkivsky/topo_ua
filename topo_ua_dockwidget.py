@@ -509,12 +509,12 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             self._select_layer_in_tree(existing)
             return existing
 
-        # Отримати масштаб для пошуку шаблону
-        scale = self._layer_manager._working_scale(project, force_prompt=True)
-        if scale is None:
-            _debug('_create_layer_for_group: scale is None')
-            return None
-        _debug(f'_create_layer_for_group: scale={scale}')
+        # Отримати зафіксований масштаб для пошуку шаблону (без запиту користувачу)
+        scale = self._layer_manager._working_scale(project, force_prompt=False)
+        if scale is not None:
+            _debug(f'_create_layer_for_group: scale={scale}')
+        else:
+            _debug('_create_layer_for_group: scale is not fixed')
 
         # Перевірити наявність шаблону у бібліотеці
         qml_path = self._layer_manager._find_qml(page_number, group_id, scale)
@@ -554,10 +554,12 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
     def _dev_create_layer(
             self, section_number, page_number, group_id, normative_id):
         project = QgsProject.instance()
-        # 1. Встановити і зафіксувати робочий масштаб
-        scale = self._layer_manager._working_scale(project, force_prompt=True)
-        if scale is None:
-            return None
+        # 1. Встановити і зафіксувати робочий масштаб (без запиту користувачу)
+        scale = self._layer_manager._working_scale(project, force_prompt=False)
+        if scale is not None:
+            _debug(f'_dev_create_layer: scale={scale}')
+        else:
+            _debug('_dev_create_layer: scale is not fixed')
         # 2. Запитати тип геометрії створюваного шару (діалог з кнопками)
         geometry = self._ask_geometry_type()
         if geometry is None:
@@ -925,10 +927,15 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         return int(self.activity_bar.width() + svg_width + frame_width + 0.5)
 
     def _update_window_title(self):
+        project = QgsProject.instance()
+        scale, _ = project.readEntry('topo_ua', 'working_scale', '')
+        scale_str = f'1:{scale}' if scale else ''
         if is_developer_mode():
-            self.setWindowTitle('Розробка умовних знаків')
+            self.setWindowTitle(
+                f'Розробка умовних знаків масштабу {scale_str}'.strip())
         else:
-            self.setWindowTitle('Створення топографічного плану')
+            self.setWindowTitle(
+                f'Створення топографічного плану у масштабі {scale_str}'.strip())
 
     @staticmethod
     def _svg_element_records(svg_path, renderer):

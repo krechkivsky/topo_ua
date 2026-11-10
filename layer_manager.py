@@ -31,7 +31,7 @@ def _debug(message):
 
 
 _QML_NAME_RE = re.compile(
-    r'^g(?P<group>[^.]+)\.(?:(?P<scale>500|2000)\.)?(?P<name>.+)\.qml$')
+    r'^g(?P<group>[^.]+)\.(?P<scale>\d+)\.(?P<name>.+)\.qml$')
 _VALID_SCALES = ('500', '1000', '2000', '5000')
 
 
@@ -217,8 +217,7 @@ class TopoUaLayerManager:
                 return None
 
         directory = self.resource_root / 'QML' / page_number
-        scale_variant = (
-            '2000' if scale in ('2000', '5000') else '500')
+        scale_variant = scale if scale else '500'
         qml_path = directory / (
             f'{group_id}.{scale_variant}.{new_name}.qml')
         spec_path = qml_path.with_suffix('.json')
@@ -265,22 +264,28 @@ class TopoUaLayerManager:
             raise
 
     def _find_qml(self, page_number, group_id, scale):
+        _debug(f'_find_qml: page={page_number} group={group_id} scale={scale}')
         directory = self.resource_root / 'QML' / page_number
         if not directory.is_dir():
+            _debug(f'_find_qml: directory not found: {directory}')
             return None
-        selected_variant = '2000' if scale in ('2000', '5000') else '500'
+        if scale is None:
+            _debug(f'_find_qml: scale is None, cannot determine template path')
+            return None
+        # Look for exact scale match: g<group>.<scale>.<name>.qml
         candidates = []
-        for path in directory.glob(f'{group_id}.*.qml'):
+        for path in directory.glob(f'{group_id}.{scale}.*.qml'):
             match = _QML_NAME_RE.match(path.name)
             if match and match.group('group') == group_id[1:]:
-                candidates.append((match.group('scale'), path))
-        for variant in (selected_variant, None):
-            matches = [path for scale_name, path in candidates
-                       if scale_name == variant]
-            if len(matches) == 1:
-                return matches[0]
-            if len(matches) > 1:
-                return None
+                candidates.append(path)
+        if len(candidates) == 1:
+            qml_path = candidates[0]
+            _debug(f'_find_qml: found template: {qml_path}')
+            return qml_path
+        if len(candidates) > 1:
+            _debug(f'_find_qml: multiple templates found for scale={scale}')
+            return None
+        _debug(f'_find_qml: no template found for scale={scale}')
         return None
 
     @staticmethod
