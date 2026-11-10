@@ -267,8 +267,12 @@ class TopoUaLayerManager:
         _debug(f'_find_qml: page={page_number} group={group_id} scale={scale}')
         directory = self.resource_root / 'QML' / page_number
         if not directory.is_dir():
-            _debug(f'_find_qml: directory not found: {directory}')
-            return None
+            _debug(f'_find_qml: directory not found, creating: {directory}')
+            try:
+                directory.mkdir(parents=True, exist_ok=True)
+            except OSError as error:
+                _debug(f'_find_qml: cannot create directory: {error}')
+                return None
         if scale is None:
             _debug(f'_find_qml: scale is None, cannot determine template path')
             return None
