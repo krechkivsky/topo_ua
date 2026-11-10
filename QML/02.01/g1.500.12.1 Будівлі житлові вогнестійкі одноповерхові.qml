@@ -366,9 +366,12 @@
   </labeling>
   <customproperties>
     <Option type="Map">
+      <Option name="dualview/previewExpressions" type="List">
+        <Option type="QString" value="nane"/>
+      </Option>
       <Option name="embeddedWidgets/count" type="int" value="0"/>
-      <Option name="variableNames" type="invalid"/>
-      <Option name="variableValues" type="invalid"/>
+      <Option name="variableNames"/>
+      <Option name="variableValues"/>
     </Option>
   </customproperties>
   <blendMode>0</blendMode>
@@ -380,7 +383,7 @@
       <Option name="QgsGeometryGapCheck" type="Map">
         <Option name="allowedGapsBuffer" type="double" value="0"/>
         <Option name="allowedGapsEnabled" type="bool" value="false"/>
-        <Option name="allowedGapsLayer" type="invalid"/>
+        <Option name="allowedGapsLayer" type="QString" value=""/>
       </Option>
     </checkConfiguration>
   </geometryOptions>
@@ -415,15 +418,15 @@
   </aliases>
   <defaults>
     <default applyOnUpdate="0" expression="" field="fid"/>
-    <default applyOnUpdate="1" expression="'КЖ'" field="підпис"/>
+    <default applyOnUpdate="0" expression="'КЖ'" field="підпис"/>
   </defaults>
   <constraints>
     <constraint constraints="3" exp_strength="0" field="fid" notnull_strength="1" unique_strength="1"/>
-    <constraint constraints="0" exp_strength="0" field="підпис" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="4" exp_strength="2" field="підпис" notnull_strength="0" unique_strength="0"/>
   </constraints>
   <constraintExpressions>
     <constraint desc="" exp="" field="fid"/>
-    <constraint desc="" exp="" field="підпис"/>
+    <constraint desc="" exp="&quot;підпис&quot;" field="підпис"/>
   </constraintExpressions>
   <expressionfields/>
   <attributeactions>

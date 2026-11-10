@@ -415,7 +415,7 @@
   </aliases>
   <defaults>
     <default applyOnUpdate="0" expression="" field="fid"/>
-    <default applyOnUpdate="1" expression="'КН'" field="підпис"/>
+    <default applyOnUpdate="0" expression="'Н'" field="підпис"/>
   </defaults>
   <constraints>
     <constraint constraints="3" exp_strength="0" field="fid" notnull_strength="1" unique_strength="1"/>
