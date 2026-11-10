@@ -2,8 +2,13 @@ from pathlib import Path
 from statistics import median
 from xml.etree import ElementTree
 
-from qgis.core import QgsProject
+from qgis.core import (
+    QgsProject,
+    QgsVectorLayer,
+    QgsWkbTypes,
+)
 from qgis.PyQt import QtCore, QtGui, QtWidgets
+from qgis.PyQt.QtWidgets import QInputDialog, QMessageBox
 from qgis.PyQt.QtSvg import QSvgRenderer
 
 from .layer_manager import TopoUaLayerManager
