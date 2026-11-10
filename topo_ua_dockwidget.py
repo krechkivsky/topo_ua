@@ -673,6 +673,11 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         if reply == QMessageBox.StandardButton.Yes:
             set_developer_mode(True)
+            self._dev_mode_checkbox.blockSignals(True)
+            self._dev_mode_checkbox.setChecked(True)
+            self._dev_mode_checkbox.blockSignals(False)
+            self._update_dev_mode_ui(True)
+            self._update_window_title()
             QMessageBox.information(
                 None, 'topo_ua',
                 'Режим розробника бібліотеки увімкнено.\n'

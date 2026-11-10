@@ -92,7 +92,11 @@ class TopoUa:
                 self.layer_manager)
             self.iface.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea,
                                      self.dockwidget)
-        if self.dockwidget.isVisible():
+            self.dockwidget.show()
+            if self.dockwidget.is_collapsed:
+                self.dockwidget.show_section(self.dockwidget.active_key)
+            self.dockwidget.raise_()
+        elif self.dockwidget.isVisible():
             self.dockwidget.hide()
         else:
             self.dockwidget.show()
