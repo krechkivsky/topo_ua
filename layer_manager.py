@@ -152,6 +152,7 @@ class TopoUaLayerManager:
         if not self._load_style(stored_layer, qml_path):
             self._error(f'Не вдалося відновити стиль {qml_path.name}.')
             return None
+        self._embed_svg_markers(stored_layer)
         stored_layer.setCustomProperty('topo_ua/normative_id', normative_id)
         stored_layer.setCustomProperty('topo_ua/scale_variant', scale)
         stored_layer.setCustomProperty(
@@ -383,6 +384,78 @@ class TopoUaLayerManager:
     def _load_style(layer, qml_path):
         result = layer.loadNamedStyle(str(qml_path))
         return result[1] if isinstance(result, tuple) else bool(result)
+
+    @staticmethod
+    def _embed_svg_markers(layer):
+        """Вбудувати зовнішні SVG маркери у проєкт QGIS для переносимості."""
+        try:
+            from qgis.core import QgsSvgMarkerSymbolLayer
+        except ImportError:
+            return
+
+        try:
+            svg_registry = QgsProject.instance().svgRegistry()
+        except AttributeError:
+            svg_registry = None
+
+        renderer = layer.renderer()
+        if renderer is None:
+            return
+
+        symbol = renderer.symbol()
+        if symbol is None:
+            return
+
+        plugin_root = Path(__file__).resolve().parent
+        svg_dir = plugin_root / 'SVG'
+
+        for sym_layer in symbol.symbolLayers():
+            if not isinstance(sym_layer, QgsSvgMarkerSymbolLayer):
+                continue
+
+            svg_path = sym_layer.svgFile()
+            if not svg_path or svg_path.startswith(('embedded://', 'data:')):
+                continue
+
+            path = Path(svg_path)
+            if not path.is_file():
+                candidates = [
+                    svg_dir / Path(svg_path).name,
+                    plugin_root / svg_path,
+                    Path.cwd() / svg_path,
+                ]
+                for candidate in candidates:
+                    if candidate.is_file():
+                        path = candidate
+                        break
+                else:
+                    continue
+
+            if not path.is_file():
+                continue
+
+            svg_name = path.stem
+            try:
+                svg_content = path.read_text(encoding='utf-8')
+            except (OSError, UnicodeDecodeError):
+                continue
+
+            if svg_registry is not None:
+                try:
+                    from qgis.PyQt.QtXml import QDomDocument
+                    doc = QDomDocument()
+                    if doc.setContent(svg_content):
+                        svg_registry.addSvgDocument(svg_name, doc)
+                except Exception:
+                    pass
+            else:
+                QgsProject.instance().setCustomProperty(
+                    f'topo_ua/embedded_svg/{svg_name}', svg_content)
+
+            try:
+                sym_layer.setSvgFile(f'embedded://{svg_name}')
+            except Exception:
+                pass
 
     def _connect_layer(self, layer):
         if not self._is_active or layer is None:
