@@ -21,6 +21,15 @@ from qgis.core import (
 from .settings import is_developer_mode
 
 
+DEBUG = True
+
+
+def _debug(message):
+    if DEBUG:
+        QgsMessageLog.logMessage(f'[topo_ua DEBUG] {message}', 'topo_ua',
+                                 Qgis.MessageLevel.Info)
+
+
 _QML_NAME_RE = re.compile(
     r'^g(?P<group>[^.]+)\.(?:(?P<scale>500|2000)\.)?(?P<name>.+)\.qml$')
 _VALID_SCALES = ('500', '1000', '2000', '5000')
@@ -84,6 +93,7 @@ class TopoUaLayerManager:
         self._pending_sync_layers.clear()
 
     def create_for_group(self, section_number, page_number, group_id):
+        _debug(f'create_for_group: section={section_number} page={page_number} group={group_id}')
         project = QgsProject.instance()
         project_path = Path(project.fileName())
         if not project.fileName():
@@ -98,6 +108,7 @@ class TopoUaLayerManager:
         page_code = page_directory.rsplit('.', 1)[-1]
         normative_id = (
             f'{section_number:02d}.{int(page_code):02d}.{group_id}')
+        _debug(f'create_for_group: normative_id={normative_id} scale={scale}')
         qml_path = self._find_qml(page_directory, group_id, scale)
         spec_path = qml_path.with_suffix('.json') if qml_path else None
         if qml_path is None or not spec_path.is_file():
@@ -119,8 +130,10 @@ class TopoUaLayerManager:
             return None
 
         gpkg_path = project_path.with_suffix('.gpkg')
+        _debug(f'create_for_group: gpkg_path={gpkg_path} exists={gpkg_path.is_file()}')
         existing = self._find_existing(gpkg_path, normative_id, project)
         if existing is not None:
+            _debug(f'create_for_group: existing layer found id={existing.id()}')
             if existing.id() not in project.mapLayers():
                 project.addMapLayer(existing)
             existing.setCustomProperty('topo_ua/normative_id', normative_id)
@@ -342,12 +355,13 @@ class TopoUaLayerManager:
 
     @staticmethod
     def _connect_sqlite(gpkg_path):
+        _debug(f'_connect_sqlite: gpkg_path={gpkg_path} exists={gpkg_path.is_file()}')
         connection = sqlite3.connect(str(gpkg_path), timeout=20.0)
-        connection.execute('PRAGMA busy_timeout = 20000;')
         return connection
 
     @classmethod
     def _table_exists(cls, gpkg_path, table_name):
+        _debug(f'_table_exists: gpkg_path={gpkg_path} exists={gpkg_path.is_file()} table={table_name}')
         if not gpkg_path.is_file():
             return False
         try:
@@ -361,6 +375,7 @@ class TopoUaLayerManager:
 
     @classmethod
     def _write_layer(cls, layer, gpkg_path, layer_name):
+        _debug(f'_write_layer: gpkg_path={gpkg_path} exists={gpkg_path.is_file()} size={gpkg_path.stat().st_size if gpkg_path.exists() else "N/A"} layer_name={layer_name}')
         options = QgsVectorFileWriter.SaveVectorOptions()
         options.driverName = 'GPKG'
         options.layerName = layer_name
@@ -378,6 +393,7 @@ class TopoUaLayerManager:
             options.actionOnExistingFile = QgsVectorFileWriter.CreateOrOverwriteLayer
         result = QgsVectorFileWriter.writeAsVectorFormatV3(
             layer, str(gpkg_path), QgsCoordinateTransformContext(), options)
+        _debug(f'_write_layer: result_code={result[0]} error={result[1]}')
         return result[1] if result[0] != QgsVectorFileWriter.NoError else None
 
     @staticmethod
@@ -865,6 +881,7 @@ class TopoUaLayerManager:
 
     @classmethod
     def _find_existing(cls, gpkg_path, normative_id, project):
+        _debug(f'_find_existing: gpkg_path={gpkg_path} exists={gpkg_path.is_file()} normative_id={normative_id}')
         if not gpkg_path.is_file():
             return None
         try:

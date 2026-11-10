@@ -3,6 +3,8 @@ from statistics import median
 from xml.etree import ElementTree
 
 from qgis.core import (
+    Qgis,
+    QgsMessageLog,
     QgsProject,
     QgsVectorLayer,
     QgsWkbTypes,
@@ -18,6 +20,14 @@ from .settings import is_developer_mode, set_developer_mode
 COMMON_TITLE = (
     'Умовні знаки для топографічних планів масштабів '
     '1:5000, 1:2000, 1:1000, 1:500')
+
+DEBUG = True
+
+
+def _debug(message):
+    if DEBUG:
+        QgsMessageLog.logMessage(f'[topo_ua DEBUG] {message}', 'topo_ua',
+                                 Qgis.MessageLevel.Info)
 
 
 SECTIONS = [
@@ -473,6 +483,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._svg_recognition_debug = state['recognition_debug']
 
     def _create_layer_for_group(self, section_key, group_id):
+        _debug(f'_create_layer_for_group: section={section_key} group={group_id}')
         section_number = next(
             index for index, (key, _, _) in enumerate(SECTIONS, 1)
             if key == section_key)
@@ -480,23 +491,53 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         page_code = page_number.rsplit('.', 1)[-1]
         normative_id = (
             f'{section_number:02d}.{int(page_code):02d}.{group_id}')
+        _debug(f'_create_layer_for_group: page={page_number} page_code={page_code} normative_id={normative_id}')
+
+        project = QgsProject.instance()
+        project_path = Path(project.fileName())
+        if not project.fileName():
+            _debug('_create_layer_for_group: project not saved')
+            QtWidgets.QMessageBox.warning(
+                self, 'topo_ua',
+                'Збережіть проєкт QGIS перед створенням шару.')
+            return None
 
         # Якщо шар вже є в проєкті — виділити його у дереві шарів
         existing = self._find_layer_by_normative_id(normative_id)
         if existing is not None:
+            _debug(f'_create_layer_for_group: existing layer found id={existing.id()}')
             self._select_layer_in_tree(existing)
             return existing
 
-        # Створити новий шар
+        # Отримати масштаб для пошуку шаблону
+        scale = self._layer_manager._working_scale(project, force_prompt=True)
+        if scale is None:
+            _debug('_create_layer_for_group: scale is None')
+            return None
+        _debug(f'_create_layer_for_group: scale={scale}')
+
+        # Перевірити наявність шаблону у бібліотеці
+        qml_path = self._layer_manager._find_qml(page_number, group_id, scale)
+        template_exists = (
+            qml_path is not None
+            and qml_path.with_suffix('.json').is_file())
+        _debug(f'_create_layer_for_group: qml_path={qml_path} template_exists={template_exists}')
+
+        if template_exists:
+            # Шаблон знайдено — створити шар
+            layer = self._layer_manager.create_for_group(
+                section_number, page_number, group_id)
+            if layer is None:
+                self._offer_developer_mode(normative_id)
+            return layer
+
+        # Шаблону немає у бібліотеці
         if is_developer_mode():
             return self._dev_create_layer(
                 section_number, page_number, group_id, normative_id)
 
-        layer = self._layer_manager.create_for_group(
-            section_number, page_number, group_id)
-        if layer is None:
-            self._offer_developer_mode(normative_id)
-        return layer
+        self._offer_developer_mode(normative_id)
+        return None
 
     def _find_layer_by_normative_id(self, normative_id):
         project = QgsProject.instance()
@@ -517,45 +558,36 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         scale = self._layer_manager._working_scale(project, force_prompt=True)
         if scale is None:
             return None
-        # 2. Запитати тип геометрії створюваного шару
-        geometry_items = [
-            ('Точка (Point)', QgsWkbTypes.Point),
-            ('Лінія (LineString)', QgsWkbTypes.LineString),
-            ('Полігон (Polygon)', QgsWkbTypes.Polygon),
-        ]
-        labels = [label for label, _ in geometry_items]
-        selected_label, accepted = QInputDialog.getItem(
-            None, 'Геометрія шару',
-            'Оберіть тип геометрії створюваного шару:',
-            labels, 0, False)
-        if not accepted:
+        # 2. Запитати тип геометрії створюваного шару (діалог з кнопками)
+        geometry = self._ask_geometry_type()
+        if geometry is None:
             return None
-        geometry = dict(geometry_items)[selected_label]
-        # 3. Відсортований список існуючих шарів вказаної геометрії
+        # 3. Перевірити наявність у проекті шарів аналогічного типу
         target_type = QgsWkbTypes.geometryType(geometry)
         vector_layers = [
             layer for layer in project.mapLayers().values()
             if isinstance(layer, QgsVectorLayer) and layer.isValid()
             and QgsWkbTypes.geometryType(layer.wkbType()) == target_type
         ]
-        if not vector_layers:
-            self._error(
-                f'У проєкті не знайдено векторних шарів геометрії '
-                f'«{selected_label}».')
-            return None
-        layer_names = sorted(layer.name() for layer in vector_layers)
-        selected_name, accepted = QInputDialog.getItem(
-            None, 'Шар-шаблон', 'Виберіть шар-шаблон:',
-            layer_names, 0, False)
-        if not accepted:
-            return None
-        source_layer = next(
-            layer for layer in vector_layers
-            if layer.name() == selected_name)
+        source_layer = None
+        if vector_layers:
+            # Сортувати за датою створення (спадання — останні першими)
+            vector_layers.sort(
+                key=lambda l: self._layer_mtime(l), reverse=True)
+            layer_names = [layer.name() for layer in vector_layers]
+            selected_name, accepted = QInputDialog.getItem(
+                None, 'Шар-зразок',
+                'Виберіть шар-зразок для створення шаблону:',
+                layer_names, 0, False)
+            if accepted:
+                source_layer = next(
+                    layer for layer in vector_layers
+                    if layer.name() == selected_name)
         # 4. Назва нового шару
+        default_name = source_layer.name() if source_layer else 'Новий шар'
         new_name, accepted = QInputDialog.getText(
             None, 'Назва нового шару', 'Введіть назву нового шару:',
-            text=source_layer.name())
+            text=default_name)
         new_name = new_name.strip()
         if not accepted or not new_name:
             return None
@@ -568,6 +600,68 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         # Створити таблиці і шар на основі створеного шаблону
         return self._layer_manager.create_for_group(
             section_number, page_number, group_id)
+
+    def _ask_geometry_type(self):
+        """Діалог з кнопками для вибору типу геометрії шару."""
+        dialog = QtWidgets.QDialog(self)
+        dialog.setWindowTitle('Тип геометрії шару')
+        dialog.setModal(True)
+
+        layout = QtWidgets.QVBoxLayout(dialog)
+
+        label = QtWidgets.QLabel(
+            'Оберіть тип геометрії створюваного шару:')
+        layout.addWidget(label)
+
+        button_layout = QtWidgets.QHBoxLayout()
+
+        btn_point = QtWidgets.QPushButton('Точка (Point)')
+        btn_line = QtWidgets.QPushButton('Лінія (LineString)')
+        btn_polygon = QtWidgets.QPushButton('Полігон (Polygon)')
+
+        btn_point.setIcon(
+            self.style().standardIcon(
+                QtWidgets.QStyle.StandardPixmap.SP_DialogApplyButton))
+        btn_line.setIcon(
+            self.style().standardIcon(
+                QtWidgets.QStyle.StandardPixmap.SP_ArrowRight))
+        btn_polygon.setIcon(
+            self.style().standardIcon(
+                QtWidgets.QStyle.StandardPixmap.SP_FileDialogListView))
+
+        result = {}
+
+        def pick(geom_type):
+            result['geometry'] = geom_type
+            dialog.accept()
+
+        btn_point.clicked.connect(
+            lambda: pick(QgsWkbTypes.Point))
+        btn_line.clicked.connect(
+            lambda: pick(QgsWkbTypes.LineString))
+        btn_polygon.clicked.connect(
+            lambda: pick(QgsWkbTypes.Polygon))
+
+        button_layout.addWidget(btn_point)
+        button_layout.addWidget(btn_line)
+        button_layout.addWidget(btn_polygon)
+        layout.addLayout(button_layout)
+
+        if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+            return result.get('geometry')
+        return None
+
+    def _layer_mtime(self, layer):
+        """Час модифікації файла джерела шару (для сортування за створенням)."""
+        source = layer.source()
+        if '|' in source:
+            file_path = source.split('|')[0]
+        else:
+            file_path = source
+        try:
+            return Path(file_path).stat().st_mtime
+        except (OSError, ValueError):
+            return 0
 
     def _offer_developer_mode(self, normative_id):
         reply = QMessageBox.question(
@@ -728,6 +822,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
     def _on_dev_mode_toggled(self, checked):
         set_developer_mode(checked)
         self._update_dev_mode_ui(checked)
+        self._update_window_title()
 
     def _save_active_layer_as_template(self):
         layer = self._iface.activeLayer() if self._iface else None
@@ -825,7 +920,10 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         return int(self.activity_bar.width() + svg_width + frame_width + 0.5)
 
     def _update_window_title(self):
-        self.setWindowTitle(COMMON_TITLE)
+        if is_developer_mode():
+            self.setWindowTitle('Розробка умовних знаків')
+        else:
+            self.setWindowTitle('Створення топографічного плану')
 
     @staticmethod
     def _svg_element_records(svg_path, renderer):
