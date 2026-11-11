@@ -649,11 +649,11 @@
   <customproperties>
     <Option type="Map">
       <Option name="dualview/previewExpressions" type="List">
-        <Option type="QString" value="COALESCE( &quot;n&quot;, '&lt;NULL>' )"/>
+        <Option type="QString" value="&quot;n&quot;"/>
       </Option>
       <Option name="embeddedWidgets/count" type="int" value="0"/>
-      <Option name="variableNames" type="invalid"/>
-      <Option name="variableValues" type="invalid"/>
+      <Option name="variableNames"/>
+      <Option name="variableValues"/>
     </Option>
   </customproperties>
   <blendMode>0</blendMode>
@@ -670,35 +670,40 @@
     <field configurationFlags="0" name="fid">
       <editWidget type="TextEdit">
         <config>
-          <Option/>
+          <Option type="Map">
+            <Option name="IsMultiline" type="bool" value="false"/>
+            <Option name="UseHtml" type="bool" value="false"/>
+          </Option>
         </config>
       </editWidget>
     </field>
     <field configurationFlags="0" name="Назва пункту">
       <editWidget type="TextEdit">
         <config>
-          <Option/>
+          <Option type="Map">
+            <Option name="IsMultiline" type="bool" value="false"/>
+            <Option name="UseHtml" type="bool" value="false"/>
+          </Option>
         </config>
       </editWidget>
     </field>
     <field configurationFlags="0" name="Чисельник">
       <editWidget type="TextEdit">
         <config>
-          <Option/>
+          <Option type="Map">
+            <Option name="IsMultiline" type="bool" value="false"/>
+            <Option name="UseHtml" type="bool" value="false"/>
+          </Option>
         </config>
       </editWidget>
     </field>
     <field configurationFlags="0" name="Знаменник">
       <editWidget type="TextEdit">
         <config>
-          <Option/>
-        </config>
-      </editWidget>
-    </field>
-    <field configurationFlags="0" name="Висота">
-      <editWidget type="TextEdit">
-        <config>
-          <Option/>
+          <Option type="Map">
+            <Option name="IsMultiline" type="bool" value="false"/>
+            <Option name="UseHtml" type="bool" value="false"/>
+          </Option>
         </config>
       </editWidget>
     </field>
@@ -708,28 +713,30 @@
     <alias field="Назва пункту" index="1" name=""/>
     <alias field="Чисельник" index="2" name=""/>
     <alias field="Знаменник" index="3" name=""/>
-    <alias field="Висота" index="4" name=""/>
   </aliases>
+  <splitPolicies>
+    <policy field="fid" policy="DefaultValue"/>
+    <policy field="Назва пункту" policy="DefaultValue"/>
+    <policy field="Чисельник" policy="DefaultValue"/>
+    <policy field="Знаменник" policy="DefaultValue"/>
+  </splitPolicies>
   <defaults>
     <default applyOnUpdate="0" expression="" field="fid"/>
     <default applyOnUpdate="0" expression="" field="Назва пункту"/>
     <default applyOnUpdate="0" expression="" field="Чисельник"/>
     <default applyOnUpdate="0" expression="" field="Знаменник"/>
-    <default applyOnUpdate="0" expression="" field="Висота"/>
   </defaults>
   <constraints>
     <constraint constraints="3" exp_strength="0" field="fid" notnull_strength="1" unique_strength="1"/>
     <constraint constraints="0" exp_strength="0" field="Назва пункту" notnull_strength="0" unique_strength="0"/>
     <constraint constraints="0" exp_strength="0" field="Чисельник" notnull_strength="0" unique_strength="0"/>
     <constraint constraints="0" exp_strength="0" field="Знаменник" notnull_strength="0" unique_strength="0"/>
-    <constraint constraints="0" exp_strength="0" field="Висота" notnull_strength="0" unique_strength="0"/>
   </constraints>
   <constraintExpressions>
     <constraint desc="" exp="" field="fid"/>
     <constraint desc="" exp="" field="Назва пункту"/>
     <constraint desc="" exp="" field="Чисельник"/>
     <constraint desc="" exp="" field="Знаменник"/>
-    <constraint desc="" exp="" field="Висота"/>
   </constraintExpressions>
   <expressionfields/>
   <attributeactions>
@@ -738,10 +745,9 @@
   <attributetableconfig actionWidgetStyle="dropDown" sortExpression="" sortOrder="0">
     <columns>
       <column hidden="0" name="fid" type="field" width="-1"/>
+      <column hidden="0" name="Назва пункту" type="field" width="-1"/>
       <column hidden="0" name="Чисельник" type="field" width="-1"/>
       <column hidden="0" name="Знаменник" type="field" width="-1"/>
-      <column hidden="0" name="Назва пункту" type="field" width="-1"/>
-      <column hidden="0" name="Висота" type="field" width="-1"/>
       <column hidden="1" type="actions" width="-1"/>
     </columns>
   </attributetableconfig>
@@ -772,7 +778,27 @@ def my_form_open(dialog, layer, feature):
     control = dialog.findChild(QWidget, "MyLineEdit")
 ]]></editforminitcode>
   <featformsuppress>0</featformsuppress>
-  <editorlayout>generatedlayout</editorlayout>
+  <editorlayout>tablayout</editorlayout>
+  <attributeEditorForm>
+    <labelStyle labelColor="" overrideLabelColor="0" overrideLabelFont="0">
+      <labelFont bold="0" description="Segoe UI,8.3,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0" italic="0" strikethrough="0" style="" underline="0"/>
+    </labelStyle>
+    <attributeEditorField horizontalStretch="0" index="1" name="Назва пункту" showLabel="1" verticalStretch="0">
+      <labelStyle labelColor="" overrideLabelColor="0" overrideLabelFont="0">
+        <labelFont bold="0" description="Segoe UI,8.3,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0" italic="0" strikethrough="0" style="" underline="0"/>
+      </labelStyle>
+    </attributeEditorField>
+    <attributeEditorField horizontalStretch="0" index="2" name="Чисельник" showLabel="1" verticalStretch="0">
+      <labelStyle labelColor="" overrideLabelColor="0" overrideLabelFont="0">
+        <labelFont bold="0" description="Segoe UI,8.3,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0" italic="0" strikethrough="0" style="" underline="0"/>
+      </labelStyle>
+    </attributeEditorField>
+    <attributeEditorField horizontalStretch="0" index="3" name="Знаменник" showLabel="1" verticalStretch="0">
+      <labelStyle labelColor="" overrideLabelColor="0" overrideLabelFont="0">
+        <labelFont bold="0" description="Segoe UI,8.3,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0" italic="0" strikethrough="0" style="" underline="0"/>
+      </labelStyle>
+    </attributeEditorField>
+  </attributeEditorForm>
   <editable>
     <field editable="1" name="fid"/>
     <field editable="1" name="n"/>
@@ -793,13 +819,13 @@ def my_form_open(dialog, layer, feature):
     <field name="fid" reuseLastValuePolicy="NotAllowed"/>
     <field name="n" reuseLastValuePolicy="NotAllowed"/>
     <field name="Висота" reuseLastValuePolicy="NotAllowed"/>
-    <field name="Знаменник" reuseLastValuePolicy="NotAllowed"/>
-    <field name="Назва пункту" reuseLastValuePolicy="NotAllowed"/>
-    <field name="Чисельник" reuseLastValuePolicy="NotAllowed"/>
+    <field name="Знаменник" reuseLastValuePolicy="AllowedDefaultOn"/>
+    <field name="Назва пункту" reuseLastValuePolicy="AllowedDefaultOn"/>
+    <field name="Чисельник" reuseLastValuePolicy="AllowedDefaultOn"/>
   </reuseLastValuePolicy>
   <dataDefinedFieldProperties/>
   <widgets/>
-  <previewExpression>COALESCE( "n", '&lt;NULL>' )</previewExpression>
+  <previewExpression>"n"</previewExpression>
   <mapTip enabled="1"></mapTip>
   <layerGeometryType>0</layerGeometryType>
 </qgis>
