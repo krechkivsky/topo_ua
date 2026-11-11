@@ -1,0 +1,10 @@
+{
+  "name": "330 а) Укоси неукріплені позамасштабні",
+  "geometry": "LineString",
+  "fields": [
+    {
+      "name": "Висота",
+      "type": "string"
+    }
+  ]
+}

@@ -189,16 +189,21 @@ class TopoUaLayerManager:
 
     def _create_template_from_layer(
             self, project, page_number, group_id, scale, normative_id,
-            source_layer=None, new_name=None):
+            source_layer=None, new_name=None, geometry=None):
         if source_layer is None:
             vector_layers = [
                 layer for layer in project.mapLayers().values()
                 if isinstance(layer, QgsVectorLayer) and layer.isValid()
+                and (geometry is None or
+                     QgsWkbTypes.geometryType(layer.wkbType()) ==
+                     QgsWkbTypes.geometryType(geometry))
             ]
             if not vector_layers:
                 self._error(
                     f'Для {normative_id} відсутній шаблон QML/JSON і немає '
-                    'векторних шарів у поточному проєкті.')
+                    f'векторних шарів геометрії '
+                    f'{QgsWkbTypes.displayString(geometry)} '
+                    f'у поточному проєкті.')
                 return None
 
             layer_names = [layer.name() for layer in vector_layers]

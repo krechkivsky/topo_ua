@@ -599,6 +599,33 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
                 source_layer = next(
                     layer for layer in vector_layers
                     if layer.name() == selected_name)
+
+        # Якщо шаблону немає — створити порожній шар обраної геометрії
+        if source_layer is None:
+            geom_type_str = QgsWkbTypes.displayString(geometry)
+            source_layer = QgsVectorLayer(
+                f'{geom_type_str}?crs={project.crs().authid()}',
+                'Новий шаблон', 'memory')
+            if source_layer.isValid():
+                renderer = source_layer.renderer()
+                symbol = renderer.symbol()
+                if symbol is not None:
+                    if geometry == QgsWkbTypes.Point:
+                        symbol.setColor(QtGui.QColor('0,0,0'))
+                    elif geometry == QgsWkbTypes.LineString:
+                        symbol.setColor(QtGui.QColor('0,0,0'))
+                        try:
+                            symbol.setWidth(0.2)
+                        except AttributeError:
+                            pass
+                    elif geometry == QgsWkbTypes.Polygon:
+                        symbol.setColor(QtGui.QColor('0,0,0'))
+                        try:
+                            symbol.setOutlineColor(QtGui.QColor('0,0,0'))
+                            symbol.setOutlineWidth(0.2)
+                        except AttributeError:
+                            pass
+
         # 4. Назва нового шару
         default_name = source_layer.name() if source_layer else 'Новий шар'
         new_name, accepted = QInputDialog.getText(
@@ -610,7 +637,8 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         # Створити еталонні файли QML/JSON
         template = self._layer_manager._create_template_from_layer(
             project, page_number, group_id, scale, normative_id,
-            source_layer=source_layer, new_name=new_name)
+            source_layer=source_layer, new_name=new_name,
+            geometry=geometry)
         if template is None:
             return None
         # Створити таблиці і шар на основі створеного шаблону
