@@ -306,6 +306,18 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._explanations = explanations if explanations is not None else {}
         self._explanation_dialog = None
 
+        # Відновлення збереженої секції та сторінки з проєкту
+        project = QgsProject.instance()
+        saved_section, _ = project.readEntry('topo_ua', 'active_section', '')
+        saved_page, _ = project.readEntry('topo_ua', 'active_page_index', '0')
+        try:
+            self._svg_page_index = int(saved_page)
+        except (TypeError, ValueError):
+            self._svg_page_index = 0
+        valid_keys = [key for key, _, _ in SECTIONS]
+        self._startup_section = (
+            saved_section if saved_section in valid_keys else SECTIONS[0][0])
+
         root = QtWidgets.QWidget(self)
         root.setMinimumSize(0, 0)
         root.setSizePolicy(
@@ -401,7 +413,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self.setSizePolicy(
             QtWidgets.QSizePolicy.Policy.Ignored,
             QtWidgets.QSizePolicy.Policy.Preferred)
-        self.show_section(SECTIONS[0][0])
+        self.show_section(self._startup_section)
 
     @staticmethod
     def _svg_paths_for_section(section_number):
@@ -428,6 +440,8 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             return
         svg_path = state['paths'][page_index]
         state['page_index'] = page_index
+        project = QgsProject.instance()
+        project.writeEntry('topo_ua', 'active_page_index', str(page_index))
         self._active_group_id = None
         self._active_group_key = None
         state['debug_records'] = []
@@ -909,12 +923,16 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             self._set_active_button(key)
             return
         self._active_key = key
+        project = QgsProject.instance()
+        project.writeEntry('topo_ua', 'active_section', key)
         self.stack.setCurrentWidget(self._pages[key])
         if key == 'settings':
             self._update_scale_info()
         svg_state = self._svg_viewers.get(key)
         if svg_state is not None:
+            saved_page_index = self._svg_page_index
             self._activate_svg_state(svg_state)
+            self._show_svg_page(saved_page_index, key)
         self._update_window_title()
         self._set_active_button(key)
 
