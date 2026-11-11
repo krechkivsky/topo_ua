@@ -438,7 +438,14 @@ class TopoUaLayerManager:
             if not isinstance(sym_layer, QgsSvgMarkerSymbolLayer):
                 continue
 
-            svg_path = sym_layer.svgFile()
+            try:
+                svg_path = sym_layer.svgFile()
+            except AttributeError:
+                _debug(
+                    f'_embed_svg_markers: QgsSvgMarkerSymbolLayer has no '
+                    f'svgFile() method, skipping symbol layer')
+                continue
+
             if not svg_path or svg_path.startswith(('embedded://', 'data:')):
                 continue
 
