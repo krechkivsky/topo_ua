@@ -1,9 +1,14 @@
 from pathlib import Path
 from statistics import median
+from uuid import uuid4
 from xml.etree import ElementTree
 
 from qgis.core import (
     Qgis,
+    QgsFeature,
+    QgsField,
+    QgsGeometry,
+    QgsLineSymbol,
     QgsMessageLog,
     QgsProject,
     QgsVectorLayer,
@@ -20,6 +25,17 @@ from .settings import is_developer_mode, set_developer_mode
 COMMON_TITLE = (
     'Умовні знаки для топографічних планів масштабів '
     '1:5000, 1:2000, 1:1000, 1:500')
+
+_SLOPE_CONFIG = {
+    'g9': {
+        'upper_name': '330.б).верх Укоси неукріплені',
+        'lower_name': '330.б).низ Укоси неукріплені',
+    },
+    'g10': {
+        'upper_name': '331.б).верх Укоси укріплені',
+        'lower_name': '331.б).низ Укоси укріплені',
+    },
+}
 
 DEBUG = True
 
@@ -505,7 +521,13 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         page_code = page_number.rsplit('.', 1)[-1]
         normative_id = (
             f'{section_number:02d}.{int(page_code):02d}.{group_id}')
-        _debug(f'_create_layer_for_group: page={page_number} page_code={page_code} normative_id={normative_id}')
+        _debug(f'_create_layer_for_group: page={page_number} page_code={page_code} normative_id={normative_id} section={section_number} group={group_id}')
+
+        # Slope digitizing for g9/g10 on page 10.5 — bypass normal layer creation
+        page_code_stripped = page_code.lstrip('0') or '0'
+        if section_number == 10 and page_code_stripped == '5' and group_id in ('g9', 'g10'):
+            _debug(f'_create_layer_for_group: ENTERING SLOPE DIGITIZING group={group_id}')
+            return self._start_slope_digitizing(group_id)
 
         project = QgsProject.instance()
         project_path = Path(project.fileName())
@@ -551,6 +573,17 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
                 section_number, page_number, group_id, normative_id)
 
         self._offer_developer_mode(normative_id)
+        return None
+
+    def _start_slope_digitizing(self, group_id):
+        """Start two-step slope line digitizing for g9/g10 groups (page 10.5)."""
+        _debug(f'_start_slope_digitizing: group={group_id}')
+        self._slope_digitizer = _SlopeDigitizer(self, group_id)
+        if not self._slope_digitizer.start():
+            self._slope_digitizer = None
+            QMessageBox.warning(
+                None, 'topo_ua',
+                'Не вдалося розпочати оцифрування укосу.')
         return None
 
     def _find_layer_by_normative_id(self, normative_id):
@@ -1259,3 +1292,231 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
                 'QToolButton { border: 1px solid #a0a0a0; border-radius: 4px; }'
                 'QToolButton:checked { background-color: #cfe3f5; border: 2px solid #2878b8; }'
             )
+
+
+class _SlopeDigitizer:
+    """Manages two-step slope line digitizing (upper then lower)."""
+
+    def __init__(self, dockwidget, group_id):
+        self.dockwidget = dockwidget
+        self.group_id = group_id
+        self.slope_id = None
+        self.upper_layer = None
+        self.lower_layer = None
+        self._step = None  # 'upper' or 'lower'
+        self._feature_added = False
+        self._current_layer = None  # layer currently being edited
+
+    def start(self):
+        """Start the two-step slope digitizing process."""
+        project = QgsProject.instance()
+        config = _SLOPE_CONFIG.get(self.group_id)
+        if not config:
+            _debug(f'_SlopeDigitizer: unknown group {self.group_id}')
+            return False
+
+        self.lower_layer = self._get_or_create_layer(
+            config['lower_name'], 2, project)
+        self.upper_layer = self._get_or_create_layer(
+            config['upper_name'], 1, project)
+
+        if not self.upper_layer or not self.lower_layer:
+            return False
+
+        # Notify user about selected slope type and need to trace upper line
+        slope_type = (
+            'неукріплений' if self.group_id == 'g9' else 'укріплений')
+        QMessageBox.information(
+            None, 'topo_ua',
+            f'Вибрано укіс {slope_type}. '
+            f'Обведіть лінію верху укосу послідовним обходом точок '
+            f'(ЛКМ по кожній точці від першої до останньої).')
+
+        self._step = 'upper'
+        self._start_editing(self.upper_layer)
+        _debug(f'_SlopeDigitizer: started, step={self._step}')
+        return True
+
+    def _get_or_create_layer(self, name, part, project):
+        """Get existing slope layer or create a new one in GPKG."""
+        # Check if layer already exists in project
+        for layer in project.mapLayers().values():
+            if (isinstance(layer, QgsVectorLayer) and layer.isValid()
+                    and layer.name() == name
+                    and layer.customProperty('topo_ua/slope_layer') == 'true'):
+                _debug(f'_SlopeDigitizer: existing layer {name}')
+                return layer
+
+        # Create new layer with NO user-editable fields — QGIS won't show attribute form
+        specification = {
+            'name': name,
+            'geometry': 'LineString',
+            'fields': []
+        }
+
+        layer = self.dockwidget._layer_manager._create_memory_layer(
+            specification, project.crs(), f'slope_{self.group_id}_{part}')
+        if layer is None:
+            return None
+
+        # Add slope_id field programmatically (not visible in QGIS form)
+        layer.dataProvider().addAttributes(
+            [QgsField('slope_id', QtCore.QVariant.String)])
+        layer.updateFields()
+
+        # Write to GPKG
+        gpkg_path = Path(project.fileName()).with_suffix('.gpkg')
+        error = self.dockwidget._layer_manager._write_layer(
+            layer, gpkg_path, name)
+        if error:
+            self.dockwidget._layer_manager._error(
+                f'Не вдалося зберегти шар {name}: {error}')
+            return None
+
+        # Open from GPKG
+        stored_layer = QgsVectorLayer(
+            f'{gpkg_path}|layername={name}', name, 'ogr')
+        if not stored_layer.isValid():
+            self.dockwidget._layer_manager._error(
+                f'Створений шар GeoPackage недоступний: {name}')
+            return None
+
+        stored_layer.setCustomProperty('topo_ua/slope_layer', 'true')
+        stored_layer.setCustomProperty('topo_ua/gpkg_path', str(gpkg_path))
+
+        # Set symbology: upper=solid black 0.2mm, lower=dot black 0.2mm every 1mm
+        self._set_layer_style(stored_layer, part)
+
+        project.addMapLayer(stored_layer)
+        self.dockwidget._layer_manager._connect_layer(stored_layer)
+
+        _debug(f'_SlopeDigitizer: created layer {name} part={part}')
+        return stored_layer
+
+    def _set_layer_style(self, layer, part):
+        """Set line style: upper=solid black 0.2mm, lower=dot black 0.2mm every 1mm."""
+        if part == 1:
+            symbol = QgsLineSymbol.createSimple({
+                'color': '0,0,0',
+                'width': '0.2',
+                'line_style': 'solid',
+            })
+        else:
+            symbol = QgsLineSymbol.createSimple({
+                'color': '0,0,0',
+                'width': '0.2',
+                'line_style': 'dot',
+                'dot_diameter': '0.2',
+                'dot_spacing': '1',
+            })
+        layer.renderer().setSymbol(symbol)
+        layer.triggerRepaint()
+
+    def _start_editing(self, layer):
+        """Start standard QGIS editing on layer."""
+        self._current_layer = layer
+
+        # Make this layer the active layer in the project tree
+        self.dockwidget._iface.setActiveLayer(layer)
+
+        layer.startEditing()
+        self._feature_added = False
+        layer.featureAdded.connect(self._on_feature_added)
+        layer.editingStopped.connect(self._on_editing_stopped)
+
+        _debug(f'_SlopeDigitizer: editing started on {layer.name()}, step={self._step}')
+
+    def _on_feature_added(self, fid):
+        """Handle feature added during digitizing."""
+        self._feature_added = True
+        layer = self._current_layer
+        try:
+            layer.featureAdded.disconnect(self._on_feature_added)
+        except TypeError:
+            pass
+
+        if self._step == 'upper':
+            self.slope_id = str(fid)
+            self._commit_upper(layer, fid)
+        elif self._step == 'lower':
+            self._commit_lower(layer, fid)
+
+    def _commit_upper(self, layer, fid):
+        """Save upper feature with slope_id=fid and move to lower."""
+        idx = layer.fields().indexOf('slope_id')
+        if idx >= 0:
+            layer.changeAttributeValue(fid, idx, self.slope_id)
+
+        if layer.commitChanges():
+            QMessageBox.information(
+                None, 'topo_ua',
+                'Завершено створення верхньої лінії укосу.\n\n'
+                'Тепер треба створити лінію нижньої межі укосу, '
+                'яка повинна починатись біля кінця верхньої лінії укосу.')
+            self._step = 'lower'
+            self._start_editing(self.lower_layer)
+        else:
+            QMessageBox.warning(
+                None, 'topo_ua',
+                'Не вдалося зберегти верхню лінію укосу.')
+            self._cleanup()
+
+    def _commit_lower(self, layer, fid):
+        """Save lower feature with same slope_id as upper."""
+        idx = layer.fields().indexOf('slope_id')
+        if idx >= 0:
+            layer.changeAttributeValue(fid, idx, self.slope_id)
+
+        if layer.commitChanges():
+            QMessageBox.information(None, 'topo_ua',
+                'Обидві лінії укосу збережено.')
+        else:
+            QMessageBox.warning(
+                None, 'topo_ua',
+                'Не вдалося зберегти нижню лінію укосу.')
+
+        self._cleanup()
+
+    def _on_editing_stopped(self):
+        """Handle editing stopped (cancellation or completion)."""
+        layer = self._current_layer
+        try:
+            layer.editingStopped.disconnect(self._on_editing_stopped)
+        except TypeError:
+            pass
+
+        if not self._feature_added:
+            # User cancelled without adding a feature
+            if self._step == 'upper':
+                QMessageBox.information(
+                    None, 'topo_ua',
+                    'Оцифрування верхньої лінії укосу скасовано.')
+                self._cleanup()
+            elif self._step == 'lower':
+                reply = QMessageBox.question(
+                    None, 'topo_ua',
+                    'Нижню лінію укосу не оцифровано. '
+                    'Верхня лінія залишена без пари.\n\n'
+                    'Повторити оцифрування нижньої лінії?',
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+                if reply == QMessageBox.StandardButton.Yes:
+                    self._start_editing(self.lower_layer)
+                else:
+                    self._cancel_complete()
+
+    def _cancel_complete(self):
+        """Cancel completely: delete upper layer and cleanup."""
+        project = QgsProject.instance()
+        if self.upper_layer:
+            project.removeMapLayer(self.upper_layer.id())
+        QMessageBox.information(
+            None, 'topo_ua',
+            'Створення укосу скасовано. Верхня лінія видалена.')
+        self._cleanup()
+
+    def _cleanup(self):
+        """Clean up digitizing state."""
+        self._step = None
+        self._feature_added = False
+        self.dockwidget._slope_digitizer = None
+        _debug('_SlopeDigitizer: cleaned up')
