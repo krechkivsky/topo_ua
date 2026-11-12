@@ -1,0 +1,10 @@
+{
+  "name": "330 б) низ Укоси неукріплені позамасштабні",
+  "geometry": "LineString",
+  "fields": [
+    {
+      "name": "slope_id",
+      "type": "string"
+    }
+  ]
+}

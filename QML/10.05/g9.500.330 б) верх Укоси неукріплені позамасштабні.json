@@ -3,6 +3,10 @@
   "geometry": "LineString",
   "fields": [
     {
+      "name": "slope_id",
+      "type": "string"
+    },
+    {
       "name": "Висота",
       "type": "string"
     }
