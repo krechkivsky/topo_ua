@@ -39,6 +39,12 @@ _SLOPE_CONFIG = {
     },
 }
 
+# Зворотне відображення: ім'я шару укосу → group_id (g9/g10)
+_SLOPE_LAYER_TO_GROUP = {}
+for _group_id, _config in _SLOPE_CONFIG.items():
+    _SLOPE_LAYER_TO_GROUP[_config['upper_name']] = _group_id
+    _SLOPE_LAYER_TO_GROUP[_config['lower_name']] = _group_id
+
 DEBUG = True
 
 
@@ -327,6 +333,18 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         # Прапорці незавершених укосів (GUID верхньої лінії без пари нижньої)
         self.unreinforced_slope_top_alone_GUID = ''
         self.reinforced_slope_top_alone_GUID = ''
+
+        # Захист від рекурсивного виклику mapToolSet
+        self._map_tool_set_guard = False
+
+        # Прапор внутрішньої активації Add Feature (_SlopeDigitizer._start_editing)
+        self._slope_internal_activation = False
+
+        # Підключення до mapToolSet для перехоплення ручної активації Add Feature
+        if self._iface is not None:
+            canvas = self._iface.mapCanvas()
+            if canvas is not None:
+                canvas.mapToolSet.connect(self._on_map_tool_set)
 
         # Відновлення збереженої секції та сторінки з проєкту
         project = QgsProject.instance()
@@ -675,6 +693,70 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             f'Створення укосу {slope_type} скасовано. '
             f'Верхня лінія видалена.')
         return True
+
+    def _on_map_tool_set(self, new_tool, old_tool):
+        """Перехоплення зміни інструменту мапи.
+
+        Якщо користувач вручну активує стандартний інструмент QGIS
+        «Додати лінійний об'єкт» (QgsMapToolDigitizeFeature) на одному з
+        чотирьох шарів укосів, повертає попередній інструмент і запускає
+        алгоритм _SlopeDigitizer замість стандартного оцифрування.
+
+        Захист від рекурсивного виклику: при зміні інструменту всередині
+        обробника (коли ми ставимо старий інструмент назад) сигнал mapToolSet
+        емітується знову — _map_tool_set_guard запобігає повторному входженню.
+
+        Захист від внутрішнього виклику: _SlopeDigitizer._start_editing()
+        сам викликає actionAddFeature().trigger(), що призводить до зміни
+        інструменту. Прапор _slope_internal_activation встановлюється перед
+        таким викликом і скидається після, щоб обробник не перехоплював його.
+        """
+        if self._map_tool_set_guard:
+            return
+
+        if self._slope_internal_activation:
+            return
+
+        if new_tool is None:
+            return
+
+        # Перевіряємо, чи це стандартний інструмент «Додати лінійний об'єкт»
+        from qgis.gui import QgsMapToolDigitizeFeature
+        if not isinstance(new_tool, QgsMapToolDigitizeFeature):
+            return
+
+        # Отримуємо активний шар
+        if self._iface is None:
+            return
+        active_layer = self._iface.activeLayer()
+        if active_layer is None:
+            return
+
+        # Шукаємо групу за ім'ям шару
+        group_id = _SLOPE_LAYER_TO_GROUP.get(active_layer.name())
+        if group_id is None:
+            # Це не шар укосу — дозволяємо QGIS працювати як звичайно
+            return
+
+        # Не перехоплюємо, якщо _SlopeDigitizer уже активний
+        if self._slope_digitizer is not None:
+            return
+
+        # Встановлюємо守цю перед зміною інструменту
+        self._map_tool_set_guard = True
+        try:
+            # Повертаємо попередній безпечний інструмент (наприклад, Pan)
+            canvas = self._iface.mapCanvas()
+            if canvas is not None and old_tool is not None:
+                canvas.setMapTool(old_tool)
+
+            # Запускаємо існуючий алгоритм створення укосу
+            _debug(
+                f'_on_map_tool_set: перехоплено Add Feature для '
+                f'{active_layer.name()} (група={group_id})')
+            self._start_slope_digitizing(group_id)
+        finally:
+            self._map_tool_set_guard = False
 
     def _start_slope_digitizing(self, group_id):
         """Start two-step slope line digitizing for g9/g10 groups (page 10.5)."""
@@ -1711,7 +1793,13 @@ class _SlopeDigitizer:
                     f'action returned={action is not None}',
                     'topo_ua_SLOPE_DEBUG')
                 if action is not None:
-                    action.trigger()
+                    # Встановлюємо прапор внутрішньої активації, щоб
+                    # _on_map_tool_set не перехоплював цей виклик
+                    self.dockwidget._slope_internal_activation = True
+                    try:
+                        action.trigger()
+                    finally:
+                        self.dockwidget._slope_internal_activation = False
                     active_after_trigger = self.dockwidget._iface.activeLayer()
                     QgsMessageLog.logMessage(
                         f'topo_ua_SLOPE_DEBUG | _start_editing AFTER_TRIGGER | '
@@ -2007,4 +2095,6 @@ class _SlopeDigitizer:
         self.dockwidget._slope_digitizer = None
         self.upper_layer = None
         self.lower_layer = None
+        # Скидаємо прапор внутрішньої активації, якщо він залишився встановленим
+        self.dockwidget._slope_internal_activation = False
         _debug('_SlopeDigitizer: cleaned up')
