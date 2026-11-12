@@ -1873,8 +1873,12 @@ class _SlopeDigitizer:
             self._cleanup()
             return
 
-        # Use saved locals — instance attributes may have been cleared by
-        # _cleanup() during commitChanges().
+        # Restore instance attributes cleared by _cleanup() during commitChanges()
+        self.slope_id = slope_id
+        if self.lower_layer is None and lower_layer is not None:
+            self.lower_layer = lower_layer
+
+        # Save GUID to the dockwidget flag for this slope type
         self._set_top_alone_guid(slope_id)
 
         QgsMessageLog.logMessage(
@@ -1899,11 +1903,6 @@ class _SlopeDigitizer:
             f'user clicked OK, proceeding to _prepare_lower_layer',
             'topo_ua_SLOPE_DEBUG')
 
-        # Restore lower_layer reference if it was cleared by _cleanup()
-        # during commitChanges(). _prepare_lower_layer reads self.lower_layer.
-        if self.lower_layer is None and lower_layer is not None:
-            self.lower_layer = lower_layer
-
         # Prepare the lower layer for digitizing after user confirmation
         if not self._prepare_lower_layer():
             QMessageBox.warning(
@@ -1916,9 +1915,13 @@ class _SlopeDigitizer:
 
     def _commit_lower(self, layer, fid):
         """Save lower feature with GUID from flag, then clear flag."""
+        # Save slope_id before commitChanges() — it will be cleared by
+        # _cleanup() triggered via editingStopped signal.
+        slope_id = self.slope_id
+
         idx = layer.fields().indexOf('slope_id')
         if idx >= 0:
-            layer.changeAttributeValue(fid, idx, self.slope_id)
+            layer.changeAttributeValue(fid, idx, slope_id)
 
         if layer.commitChanges():
             # Clear the flag — pair is complete
@@ -1926,9 +1929,12 @@ class _SlopeDigitizer:
             QMessageBox.information(None, 'topo_ua',
                 'Обидві лінії укосу збережено.')
         else:
+            # Commit failed — clear flag to allow retry / new slope creation
+            self._set_top_alone_guid('')
             QMessageBox.warning(
                 None, 'topo_ua',
-                'Не вдалося зберегти нижню лінію укосу.')
+                'Не вдалося зберегти нижню лінію укосу. '
+                'Верхня лінія збережена, але пара не закінчена.')
 
         self._cleanup()
 
