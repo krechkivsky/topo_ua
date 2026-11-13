@@ -8,9 +8,11 @@ from qgis.core import (
     Qgis,
     QgsFeature,
     QgsField,
+    QgsFillSymbol,
     QgsGeometry,
     QgsLineSymbol,
     QgsMessageLog,
+    QgsPointXY,
     QgsProject,
     QgsVectorDataProvider,
     QgsVectorLayer,
@@ -52,6 +54,13 @@ def _debug(message):
     if DEBUG:
         QgsMessageLog.logMessage(f'[topo_ua DEBUG] {message}', 'topo_ua',
                                  Qgis.MessageLevel.Info)
+
+
+def _short_layer_id(layer_id):
+    """Speed up long layer IDs for readable debug output."""
+    if not layer_id or len(layer_id) <= 16:
+        return layer_id
+    return f'(...{layer_id[-4:]})'
 
 
 SECTIONS = [
@@ -1487,6 +1496,7 @@ class _SlopeDigitizer:
         self._current_layer = None  # layer currently being edited
         self._deleted_signal_ids = []
         self.slope_id = None  # GUID for current operation
+        self._boundary_layers = []  # visualization layers for boundary polygons
 
     @property
     def _top_alone_flag_attr(self):
@@ -1715,6 +1725,423 @@ class _SlopeDigitizer:
                     return True
         return False
 
+    def _compute_segment_boundary_polygons(self):
+        """Compute per-segment boundary polygons from upper and lower line features.
+
+        For each segment P_i→P_{i+1} of the upper line:
+        - Bounded by ray from P_i (if i>0) towards lower line
+        - Bounded by ray from P_{i+1} (if i<n-1) towards lower line
+        - Upper segment P_i→P_{i+1}
+        - Portion of lower line between ray intersections
+
+        Ray angle per spec:
+        - 90° if internal angle > 180°
+        - 90° − α/2 if internal angle = 180° − α (α > 0)
+        """
+        if not self.upper_layer or not self.lower_layer:
+            return []
+
+        upper_feats = list(self.upper_layer.getFeatures())
+        lower_feats = list(self.lower_layer.getFeatures())
+
+        if not upper_feats or not lower_feats:
+            return []
+
+        upper_geom = upper_feats[0].geometry()
+        lower_geom = lower_feats[0].geometry()
+
+        if upper_geom is None or lower_geom is None:
+            return []
+        if upper_geom.isEmpty() or lower_geom.isEmpty():
+            return []
+
+        upper_pts = upper_geom.asPolyline()
+        lower_pts = lower_geom.asPolyline()
+
+        if len(upper_pts) < 2 or len(lower_pts) < 2:
+            return []
+
+        polygons = []
+        n = len(upper_pts)
+        import math
+
+        # Compute ray angles per segment endpoint:
+        #   ray_end[i]   = ray from P_i for segment ENDING at P_i (P_{i-1}→P_i)
+        #   ray_start[i] = ray from P_i for segment STARTING at P_i (P_i→P_{i+1})
+        # These are different rays, so consecutive segment polygons have
+        # different intersection points on the lower line → breaks there.
+        ray_end = {}
+        ray_start = {}
+        for i in range(1, n - 1):
+            ray_end[i] = self._compute_vertex_ray_angle(
+                upper_pts, i, lower_geom, incoming=True)
+            ray_start[i] = self._compute_vertex_ray_angle(
+                upper_pts, i, lower_geom, incoming=False)
+
+        # For each segment P_i→P_{i+1}, build sub-polygon
+        for i in range(n - 1):
+            p_start = upper_pts[i]
+            p_end = upper_pts[i + 1]
+
+            ring = []
+
+            # Start at P_start (P_i)
+            ring.append(QgsPointXY(p_start.x(), p_start.y()))
+
+            # Add P_end (P_{i+1})
+            ring.append(QgsPointXY(p_end.x(), p_end.y()))
+
+            # Ray hit at P_end (divider at end of segment → use ray_end)
+            hit_end = None
+            if (i + 1) in ray_end:
+                hit_end = self._cast_ray_to_lower(
+                    p_end, ray_end[i + 1], lower_geom)
+                if hit_end:
+                    ring.append(QgsPointXY(hit_end.x(), hit_end.y()))
+
+            # Compute hit_start but don't add to ring yet (use ray_start)
+            hit_start = None
+            if i in ray_start:
+                hit_start = self._cast_ray_to_lower(
+                    p_start, ray_start[i], lower_geom)
+
+            # Traverse lower line between hits
+            if hit_end and hit_start:
+                # Both hits exist - add hit_end, traverse lower line between
+                # hits following lower line geometry, then add hit_start.
+                # This creates proper outer contour along lower line.
+                ring.append(QgsPointXY(hit_end.x(), hit_end.y()))
+                idx_end = self._nearest_point_index_on_line(lower_pts, hit_end)
+                idx_start = self._nearest_point_index_on_line(
+                    lower_pts, hit_start)
+                # Traverse from hit_end towards hit_start along lower line
+                if idx_end < idx_start:
+                    for j in range(idx_end + 1, idx_start + 1):
+                        pt = lower_pts[j]
+                        ring.append(QgsPointXY(pt.x(), pt.y()))
+                elif idx_end > idx_start:
+                    for j in range(idx_end - 1, idx_start - 1, -1):
+                        pt = lower_pts[j]
+                        ring.append(QgsPointXY(pt.x(), pt.y()))
+                ring.append(QgsPointXY(hit_start.x(), hit_start.y()))
+            elif hit_end:
+                # Only end hit - traverse lower line from hit_end towards P_start
+                ring.append(QgsPointXY(hit_end.x(), hit_end.y()))
+                idx_end = self._nearest_point_index_on_line(lower_pts, hit_end)
+                idx_start = self._nearest_point_index_on_line(lower_pts, p_start)
+                if idx_end < idx_start:
+                    for j in range(idx_end + 1, idx_start + 1):
+                        pt = lower_pts[j]
+                        ring.append(QgsPointXY(pt.x(), pt.y()))
+                elif idx_end > idx_start:
+                    for j in range(idx_end - 1, idx_start - 1, -1):
+                        pt = lower_pts[j]
+                        ring.append(QgsPointXY(pt.x(), pt.y()))
+            elif hit_start:
+                # Only start hit - traverse lower line from nearest to P_end towards hit_start
+                idx_start = self._nearest_point_index_on_line(lower_pts, p_end)
+                idx_hit = self._nearest_point_index_on_line(lower_pts, hit_start)
+                ring.append(QgsPointXY(lower_pts[idx_start].x(), lower_pts[idx_start].y()))
+                if idx_start < idx_hit:
+                    for j in range(idx_start + 1, idx_hit + 1):
+                        pt = lower_pts[j]
+                        ring.append(QgsPointXY(pt.x(), pt.y()))
+                elif idx_start > idx_hit:
+                    for j in range(idx_start - 1, idx_hit - 1, -1):
+                        pt = lower_pts[j]
+                        ring.append(QgsPointXY(pt.x(), pt.y()))
+                ring.append(QgsPointXY(hit_start.x(), hit_start.y()))
+
+            # Close ring back to P_start
+            ring.append(QgsPointXY(p_start.x(), p_start.y()))
+
+            polygons.append(QgsGeometry.fromPolygonXY([ring]))
+
+        return polygons
+
+    def _compute_vertex_ray_angle(self, upper_pts, i, lower_geom, incoming=True):
+        """Compute ray angle at vertex P_i per spec.
+
+        - 90° if internal angle > 180° (convex/reflex)
+        - 90° − α/2 if internal angle = 180° − α (α > 0, concave)
+
+        Direction: from upper line towards lower line.
+
+        Parameters:
+        - incoming=True: ray from P_i for segment ENDING at P_i (P_{i-1}→P_i)
+          - Uses v_prev direction (segment entering P_i)
+        - incoming=False: ray from P_i for segment STARTING at P_i (P_i→P_{i+1})
+          - Uses v_next direction (segment leaving P_i)
+
+        This allows consecutive segment polygons to have different ray
+        intersection points on the lower line → breaks between them.
+        """
+        import math
+
+        # v_prev: segment P_{i-1}→P_i (entering P_i)
+        # v_next: segment P_i→P_{i+1} (leaving P_i)
+        v_prev_x = upper_pts[i].x() - upper_pts[i - 1].x()
+        v_prev_y = upper_pts[i].y() - upper_pts[i - 1].y()
+        v_next_x = upper_pts[i + 1].x() - upper_pts[i].x()
+        v_next_y = upper_pts[i + 1].y() - upper_pts[i].y()
+
+        len_prev = math.sqrt(v_prev_x ** 2 + v_prev_y ** 2)
+        len_next = math.sqrt(v_next_x ** 2 + v_next_y ** 2)
+        if len_prev == 0 or len_next == 0:
+            return 90.0
+
+        v_prev_x /= len_prev
+        v_prev_y /= len_prev
+        v_next_x /= len_next
+        v_next_y /= len_next
+
+        # Choose direction vector based on incoming/outgoing
+        if incoming:
+            v_x = v_prev_x
+            v_y = v_prev_y
+        else:
+            v_x = v_next_x
+            v_y = v_next_y
+
+        # Determine which side lower line is on relative to v direction
+        left_perp_x = -v_y
+        left_perp_y = v_x
+
+        test_pt_left = QgsPointXY(
+            upper_pts[i].x() + left_perp_x * 0.1,
+            upper_pts[i].y() + left_perp_y * 0.1)
+        dist_left = lower_geom.distance(
+            QgsGeometry.fromPointXY(test_pt_left))
+
+        test_pt_right = QgsPointXY(
+            upper_pts[i].x() - left_perp_x * 0.1,
+            upper_pts[i].y() - left_perp_y * 0.1)
+        dist_right = lower_geom.distance(
+            QgsGeometry.fromPointXY(test_pt_right))
+
+        lower_on_left = dist_left < dist_right
+
+        # Compute turning angle between v_prev and v_next [0°, 180°]
+        dot = v_prev_x * v_next_x + v_prev_y * v_next_y
+        dot = max(-1.0, min(1.0, dot))
+        turning_angle = math.degrees(math.acos(dot))
+
+        # Cross product to determine turn direction
+        cross = v_prev_x * v_next_y - v_prev_y * v_next_x
+
+        # Determine internal angle inside boundary polygon
+        if lower_on_left:
+            if cross > 0:
+                # Left turn (towards lower line) → concave → internal < 180°
+                internal_angle = turning_angle
+            else:
+                # Right turn (away from lower line) → convex → internal > 180°
+                internal_angle = 360.0 - turning_angle
+        else:
+            if cross < 0:
+                # Right turn (towards lower line) → concave → internal < 180°
+                internal_angle = turning_angle
+            else:
+                # Left turn (away from lower line) → convex → internal > 180°
+                internal_angle = 360.0 - turning_angle
+
+        # Ray angle per spec
+        # Base direction: perpendicular to v pointing towards lower line
+        perp_x = -v_y
+        perp_y = v_x
+        if not lower_on_left:
+            perp_x = -perp_x
+            perp_y = -perp_y
+        base_angle = math.degrees(math.atan2(perp_y, perp_x))
+
+        if internal_angle > 180.0:
+            # Convex/reflex: ray at 90° (perpendicular to v towards lower line)
+            final_angle = base_angle
+            # Verify ray points towards lower line
+            test_pt = QgsPointXY(
+                upper_pts[i].x() + math.cos(math.radians(final_angle)) * 1.0,
+                upper_pts[i].y() + math.sin(math.radians(final_angle)) * 1.0)
+            dist_ray = lower_geom.distance(
+                QgsGeometry.fromPointXY(test_pt))
+            dist_start = lower_geom.distance(
+                QgsGeometry.fromPointXY(upper_pts[i]))
+            if dist_ray > dist_start:
+                # Ray moves away from lower line, flip by 180°
+                final_angle = (final_angle + 180.0) % 360.0
+        else:
+            # Direction from P_i to P_{i-1} (reverse of v_prev)
+            to_prev_x = -v_prev_x
+            to_prev_y = -v_prev_y
+            # Direction from P_i to P_{i+1} (v_next)
+            to_next_x = v_next_x
+            to_next_y = v_next_y
+
+            # Sum vectors to get internal angle bisector direction
+            bisector_x = to_prev_x + to_next_x
+            bisector_y = to_prev_y + to_next_y
+
+            bisector_len = math.sqrt(bisector_x ** 2 + bisector_y ** 2)
+            if bisector_len > 0:
+                bisector_x /= bisector_len
+                bisector_y /= bisector_len
+
+                # Check if bisector points towards lower line
+                test_pt = QgsPointXY(
+                    upper_pts[i].x() + bisector_x * 0.1,
+                    upper_pts[i].y() + bisector_y * 0.1)
+                dist_bisector = lower_geom.distance(
+                    QgsGeometry.fromPointXY(test_pt))
+
+                test_pt_opp = QgsPointXY(
+                    upper_pts[i].x() - bisector_x * 0.1,
+                    upper_pts[i].y() - bisector_y * 0.1)
+                dist_opp = lower_geom.distance(
+                    QgsGeometry.fromPointXY(test_pt_opp))
+
+                if dist_opp < dist_bisector:
+                    # Bisector points away from lower line, flip it
+                    bisector_x = -bisector_x
+                    bisector_y = -bisector_y
+
+                final_angle = math.degrees(math.atan2(bisector_y, bisector_x))
+            else:
+                # Segments are opposite directions, use perpendicular
+                final_angle = base_angle
+
+        # Normalize to [0, 360)
+        final_angle = final_angle % 360.0
+
+        return final_angle
+
+    def _cast_ray_to_lower(self, start_pt, angle_deg, lower_geom):
+        """Cast ray from start_pt at angle_deg degrees, find nearest
+        intersection with lower line geometry."""
+        import math
+
+        if angle_deg is None:
+            return None
+
+        # Create a long ray line from start_pt
+        length = 10000.0  # map units, should be long enough
+        angle_rad = math.radians(angle_deg)
+        end_x = start_pt.x() + length * math.cos(angle_rad)
+        end_y = start_pt.y() + length * math.sin(angle_rad)
+
+        ray_geom = QgsGeometry.fromPolylineXY([
+            QgsPointXY(start_pt.x(), start_pt.y()),
+            QgsPointXY(end_x, end_y)
+        ])
+
+        if not ray_geom.intersects(lower_geom):
+            return None
+
+        intersection = ray_geom.intersection(lower_geom)
+        if intersection.isEmpty():
+            return None
+
+        # Collect all intersection points
+        pts = []
+        if intersection.isMultipart():
+            for part in intersection.asGeometryCollection():
+                if part.type() == QgsWkbTypes.PointGeometry:
+                    p = part.asPoint()
+                    pts.append(QgsPointXY(p.x(), p.y()))
+        else:
+            if intersection.type() == QgsWkbTypes.PointGeometry:
+                p = intersection.asPoint()
+                pts.append(QgsPointXY(p.x(), p.y()))
+
+        if not pts:
+            return None
+
+        # Return nearest intersection to start_pt
+        nearest = min(
+            pts,
+            key=lambda p: (p.x() - start_pt.x()) ** 2
+            + (p.y() - start_pt.y()) ** 2)
+        return QgsPointXY(nearest.x(), nearest.y())
+
+    def _nearest_point_index_on_line(self, pts, target_pt):
+        """Find index of point in pts nearest to target_pt."""
+        import math
+        best_idx = 0
+        best_dist = float('inf')
+        for i, pt in enumerate(pts):
+            d = math.hypot(pt.x() - target_pt.x(), pt.y() - target_pt.y())
+            if d < best_dist:
+                best_dist = d
+                best_idx = i
+        return best_idx
+
+    def _show_segment_boundary_polygons(self):
+        """Create and show per-segment boundary polygon visualization layers.
+
+        Style: gray semi-transparent fill, black outline, thin line.
+        One layer per segment, named topo_ua_boundary_<group>_seg<i>.
+        """
+        QgsMessageLog.logMessage(
+            f'topo_ua_SLOPE_DEBUG | _show_segment_boundary_polygons ENTRY | '
+            f'upper_layer={self.upper_layer.name() if self.upper_layer else None} '
+            f'({_short_layer_id(self.upper_layer.id()) if self.upper_layer else None}), '
+            f'lower_layer={self.lower_layer.name() if self.lower_layer else None} '
+            f'({_short_layer_id(self.lower_layer.id()) if self.lower_layer else None}), '
+            f'slope_id={self.slope_id}',
+            'topo_ua_SLOPE_DEBUG')
+
+        polygons = self._compute_segment_boundary_polygons()
+        if not polygons:
+            QgsMessageLog.logMessage(
+                'topo_ua_SLOPE_DEBUG | _show_segment_boundary_polygons FAIL | '
+                'no polygons computed',
+                'topo_ua_SLOPE_DEBUG')
+            return
+
+        project = QgsProject.instance()
+        self._remove_boundary_polygons()
+
+        for idx, geom in enumerate(polygons):
+            if geom is None or geom.isEmpty():
+                continue
+
+            layer = QgsVectorLayer(
+                'Polygon?crs=' + project.crs().authid(),
+                f'topo_ua_boundary_{self.group_id}_seg{idx}', 'memory')
+            layer.setCustomProperty('topo_ua/boundary_polygon', 'true')
+
+            pr = layer.dataProvider()
+            pr.addAttributes([QgsField('slope_id', QtCore.QVariant.String)])
+            layer.updateFields()
+
+            feat = QgsFeature()
+            feat.setGeometry(geom)
+            feat.setAttributes([self.slope_id or ''])
+            pr.addFeature(feat)
+
+            # Style: gray semi-transparent fill, black outline, thin line
+            symbol = QgsFillSymbol.createSimple({
+                'color': '128,128,128,100',
+                'color_border': '0,0,0',
+                'width_border': '0.2',
+                'joinstyle': 'round',
+            })
+            layer.renderer().setSymbol(symbol)
+            layer.triggerRepaint()
+
+            project.addMapLayer(layer)
+            self._boundary_layers.append(layer)
+
+        QgsMessageLog.logMessage(
+            f'topo_ua_SLOPE_DEBUG | _show_segment_boundary_polygons OK | '
+            f'layers={len(self._boundary_layers)}, group={self.group_id}',
+            'topo_ua_SLOPE_DEBUG')
+
+    def _remove_boundary_polygons(self):
+        """Remove all boundary polygon visualization layers."""
+        for layer in self._boundary_layers:
+            project = QgsProject.instance()
+            project.removeMapLayer(layer.id())
+        self._boundary_layers.clear()
+
     def _start_editing(self, layer):
         """Start standard QGIS editing on layer and activate digitizing tool."""
         if layer is None:
@@ -1736,15 +2163,15 @@ class _SlopeDigitizer:
 
             QgsMessageLog.logMessage(
                 f'topo_ua_SLOPE_DEBUG | _start_editing ENTRY | '
-                f'target_layer={layer.name()}, target_id={layer.id()}, '
+                f'target_layer={layer.name()}, target_id={_short_layer_id(layer.id())}, '
                 f'target_valid={layer.isValid()}, '
                 f'target_editable={layer.isEditable()}, '
                 f'target_geom={QgsWkbTypes.displayString(layer.wkbType())}, '
                 f'target_in_project={layer in all_layers}, '
                 f'activeLayer={active_layer.name() if active_layer else None} '
-                f'({active_layer.id() if active_layer else None}), '
+                f'({_short_layer_id(active_layer.id()) if active_layer else None}), '
                 f'selected_layer={selected_layer.name() if selected_layer else None} '
-                f'({selected_layer.id() if selected_layer else None})',
+                f'({_short_layer_id(selected_layer.id()) if selected_layer else None})',
                 'topo_ua_SLOPE_DEBUG')
 
             # Disconnect editingStopped from previous layer if any
@@ -1764,7 +2191,7 @@ class _SlopeDigitizer:
                 f'topo_ua_SLOPE_DEBUG | _start_editing AFTER_SET_ACTIVE | '
                 f'setActiveLayer called on {layer.name()}, '
                 f'activeLayer after set={active_after_set.name() if active_after_set else None} '
-                f'({active_after_set.id() if active_after_set else None}), '
+                f'({_short_layer_id(active_after_set.id()) if active_after_set else None}), '
                 f'match={active_after_set == layer}',
                 'topo_ua_SLOPE_DEBUG')
 
@@ -1804,7 +2231,7 @@ class _SlopeDigitizer:
                     QgsMessageLog.logMessage(
                         f'topo_ua_SLOPE_DEBUG | _start_editing AFTER_TRIGGER | '
                         f'activeLayer={active_after_trigger.name() if active_after_trigger else None} '
-                        f'({active_after_trigger.id() if active_after_trigger else None}), '
+                        f'({_short_layer_id(active_after_trigger.id()) if active_after_trigger else None}), '
                         f'match={active_after_trigger == layer}',
                         'topo_ua_SLOPE_DEBUG')
 
@@ -1841,14 +2268,14 @@ class _SlopeDigitizer:
 
             QgsMessageLog.logMessage(
                 f'topo_ua_SLOPE_DEBUG | _prepare_lower_layer LAYER_INFO | '
-                f'lower_name={lower.name()}, lower_id={lower.id()}, '
+                f'lower_name={lower.name()}, lower_id={_short_layer_id(lower.id())}, '
                 f'isValid={lower.isValid()}, '
                 f'isEditable={lower.isEditable()}, '
                 f'geom={QgsWkbTypes.displayString(lower.wkbType())}, '
                 f'in_project={lower in all_layers}, '
                 f'project_layers={[l.name() for l in all_layers]}, '
                 f'activeLayer_before={active_layer_before.name() if active_layer_before else None} '
-                f'({active_layer_before.id() if active_layer_before else None})',
+                f'({_short_layer_id(active_layer_before.id()) if active_layer_before else None})',
                 'topo_ua_SLOPE_DEBUG')
 
             provider_capabilities = lower.dataProvider().capabilities()
@@ -1866,14 +2293,14 @@ class _SlopeDigitizer:
                 QgsMessageLog.logMessage(
                     f'topo_ua_SLOPE_DEBUG | _prepare_lower_layer COMMIT_UPPER | '
                     f'committing upper_layer={self.upper_layer.name()} '
-                    f'({self.upper_layer.id()})',
+                    f'({_short_layer_id(self.upper_layer.id())})',
                     'topo_ua_SLOPE_DEBUG')
                 self.upper_layer.commitChanges()
 
             self._step = 'lower'
             QgsMessageLog.logMessage(
                 f'topo_ua_SLOPE_DEBUG | _prepare_lower_layer CALL_START_EDITING | '
-                f'calling _start_editing on {lower.name()} ({lower.id()})',
+                f'calling _start_editing on {lower.name()} ({_short_layer_id(lower.id())})',
                 'topo_ua_SLOPE_DEBUG')
             self._start_editing(lower)
 
@@ -1885,8 +2312,8 @@ class _SlopeDigitizer:
                 f'topo_ua_SLOPE_DEBUG | _prepare_lower_layer AFTER_START_EDITING | '
                 f'isEditable={editable_after}, '
                 f'activeLayer={active_layer_after.name() if active_layer_after else None} '
-                f'({active_layer_after.id() if active_layer_after else None}), '
-                f'target={lower.name()} ({lower.id()}), '
+                f'({_short_layer_id(active_layer_after.id()) if active_layer_after else None}), '
+                f'target={lower.name()} ({_short_layer_id(lower.id())}), '
                 f'match={active_match}',
                 'topo_ua_SLOPE_DEBUG')
 
@@ -1963,6 +2390,7 @@ class _SlopeDigitizer:
 
         # Restore instance attributes cleared by _cleanup() during commitChanges()
         self.slope_id = slope_id
+        self.upper_layer = layer
         if self.lower_layer is None and lower_layer is not None:
             self.lower_layer = lower_layer
 
@@ -1971,10 +2399,10 @@ class _SlopeDigitizer:
 
         QgsMessageLog.logMessage(
             f'topo_ua_SLOPE_DEBUG | _commit_upper AFTER_COMMIT | '
-            f'upper_layer={layer.name()} ({layer.id()}), '
+            f'upper_layer={layer.name()} ({_short_layer_id(layer.id())}), '
             f'slope_id={slope_id}, '
             f'lower_layer={lower_layer.name() if lower_layer else None} '
-            f'({lower_layer.id() if lower_layer else None}), '
+            f'({_short_layer_id(lower_layer.id()) if lower_layer else None}), '
             f'flag_set={self._get_top_alone_guid()}',
             'topo_ua_SLOPE_DEBUG')
 
@@ -2003,19 +2431,38 @@ class _SlopeDigitizer:
 
     def _commit_lower(self, layer, fid):
         """Save lower feature with GUID from flag, then clear flag."""
-        # Save slope_id before commitChanges() — it will be cleared by
-        # _cleanup() triggered via editingStopped signal.
+        # Save references before commitChanges() — it triggers editingStopped
+        # signal → _on_editing_stopped → _cleanup(), which clears instance
+        # attributes including self.upper_layer and self.lower_layer.
         slope_id = self.slope_id
+        upper_layer = self.upper_layer
+        lower_layer = self.lower_layer
+
+        QgsMessageLog.logMessage(
+            f'topo_ua_SLOPE_DEBUG | _commit_lower ENTRY | '
+            f'layer={layer.name()} ({_short_layer_id(layer.id())}), '
+            f'slope_id={slope_id}, '
+            f'upper_layer={upper_layer.name() if upper_layer else None} '
+            f'({_short_layer_id(upper_layer.id()) if upper_layer else None}), '
+            f'lower_layer={lower_layer.name() if lower_layer else None} '
+            f'({_short_layer_id(lower_layer.id()) if lower_layer else None})',
+            'topo_ua_SLOPE_DEBUG')
 
         idx = layer.fields().indexOf('slope_id')
         if idx >= 0:
             layer.changeAttributeValue(fid, idx, slope_id)
 
         if layer.commitChanges():
+            # Restore layer references cleared by _cleanup() during commitChanges()
+            self.upper_layer = upper_layer
+            self.lower_layer = lower_layer
+
             # Clear the flag — pair is complete
             self._set_top_alone_guid('')
             QMessageBox.information(None, 'topo_ua',
                 'Обидві лінії укосу збережено.')
+            # Show segment boundary polygons after both lines are saved
+            self._show_segment_boundary_polygons()
         else:
             # Commit failed — clear flag to allow retry / new slope creation
             self._set_top_alone_guid('')
@@ -2024,7 +2471,8 @@ class _SlopeDigitizer:
                 'Не вдалося зберегти нижню лінію укосу. '
                 'Верхня лінія збережена, але пара не закінчена.')
 
-        self._cleanup()
+        # Do NOT call _cleanup() here — it is called by _on_editing_stopped
+        # via the editingStopped signal emitted during commitChanges().
 
     def _on_editing_stopped(self):
         """Handle editing stopped (cancellation or completion)."""
@@ -2095,6 +2543,8 @@ class _SlopeDigitizer:
         self.dockwidget._slope_digitizer = None
         self.upper_layer = None
         self.lower_layer = None
+        # Remove boundary polygon visualization layers
+        self._remove_boundary_polygons()
         # Скидаємо прапор внутрішньої активації, якщо він залишився встановленим
         self.dockwidget._slope_internal_activation = False
         _debug('_SlopeDigitizer: cleaned up')
