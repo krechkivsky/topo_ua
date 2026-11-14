@@ -1541,11 +1541,9 @@ class _SlopeDigitizer:
         # Notify user about selected slope type and need to trace upper line
         slope_type = (
             'неукріплений' if self.group_id == 'g9' else 'укріплений')
-        QMessageBox.information(
-            None, 'topo_ua',
-            f'Вибрано укіс {slope_type}. '
-            f'Обведіть лінію верху укосу послідовним обходом точок '
-            f'(ЛКМ по кожній точці від першої до останньої).')
+        _debug(f'Вибрано укіс {slope_type}. '
+               f'Обведіть лінію верху укосу послідовним обходом точок '
+               f'(ЛКМ по кожній точці від першої до останньої).')
 
         self._step = 'upper'
         self._start_editing(self.upper_layer)
@@ -1985,11 +1983,7 @@ class _SlopeDigitizer:
 
         # Show confirmation message first; prepare the lower layer only after
         # the user clicks OK, so the digitizing tool stays active.
-        QMessageBox.information(
-            None, 'topo_ua',
-            'Завершено створення верхньої лінії укосу.\n\n'
-            'Тепер треба створити лінію нижньої межі укосу, '
-            'яка повинна починатись біля кінця верхньої лінії укосу.')
+        _debug('Завершено створення верхньої лінії укосу.')
 
         QgsMessageLog.logMessage(
             f'topo_ua_SLOPE_DEBUG | _commit_upper AFTER_OK_DIALOG | '
@@ -2028,8 +2022,7 @@ class _SlopeDigitizer:
         if commit_ok:
             # Clear the flag — pair is complete
             self._set_top_alone_guid('')
-            QMessageBox.information(None, 'topo_ua',
-                'Обидві лінії укосу збережено.')
+            _debug('Обидві лінії укосу збережено.')
             # Build bounding polygon for the completed slope pair
             if upper_layer is not None and lower_layer is not None:
                 _debug('_commit_lower: calling _build_bounding_polygon')
@@ -2143,26 +2136,80 @@ class _SlopeDigitizer:
                 'Одна з ліній укосу має менше двох точок.')
             return
 
-        # Variant 1: upper start→end, connector upper_end→lower_end,
-        #            lower end→start, connector lower_start→upper start
-        ring = upper_pts + list(reversed(lower_pts)) + [upper_pts[0]]
-        polygon = QgsGeometry.fromPolygonXY([ring])
-        _debug(f'_build_bounding_polygon: variant1 isGeosValid={polygon.isGeosValid()}')
+        # Check if lines are closed (first point == last point)
+        upper_closed = len(upper_pts) >= 4 and upper_pts[0] == upper_pts[-1]
+        lower_closed = len(lower_pts) >= 4 and lower_pts[0] == lower_pts[-1]
+        _debug(f'_build_bounding_polygon: upper_closed={upper_closed}, lower_closed={lower_closed}')
 
-        if not polygon.isGeosValid():
-            # Variant 2: upper start→end, connect to lower start,
-            #            lower start→end, connect back to upper start
-            # Include ALL lower points (no [1:] slice that skips first point)
-            ring = upper_pts + lower_pts + [upper_pts[0]]
+        if upper_closed or lower_closed:
+            if not (upper_closed and lower_closed):
+                QMessageBox.warning(
+                    None, 'topo_ua',
+                    'Одна з ліній укосу замкнена, а інша ні. '
+                    'Обмежуюча область не може бути побудована.')
+                return
+
+            # Spec 3.2: Closed lines - create polygons and compute difference
+            upper_polygon = QgsGeometry.fromPolygonXY([upper_pts])
+            lower_polygon = QgsGeometry.fromPolygonXY([lower_pts])
+
+            if not upper_polygon.isGeosValid() or not lower_polygon.isGeosValid():
+                QMessageBox.warning(
+                    None, 'topo_ua',
+                    'Замкнені лінії укосу мають невалідну геометрію полігонів. '
+                    'Бергштрихи не будуть побудовані.')
+                return
+
+            # Check containment
+            upper_contains_lower = upper_polygon.contains(lower_polygon)
+            lower_contains_upper = lower_polygon.contains(upper_polygon)
+            _debug(f'_build_bounding_polygon: upper_contains_lower={upper_contains_lower}, lower_contains_upper={lower_contains_upper}')
+
+            if lower_contains_upper:
+                # Lake shore: lower polygon contains upper polygon
+                # Difference: lower (outer) - upper (inner) = area between them
+                bbox_geom = lower_polygon.difference(upper_polygon)
+                _debug(f'_build_bounding_polygon: lake shore case - lower.difference(upper), isGeosValid={bbox_geom.isGeosValid()}')
+            elif upper_contains_lower:
+                # Kurgan: upper polygon contains lower polygon
+                bbox_geom = upper_polygon.difference(lower_polygon)
+                _debug(f'_build_bounding_polygon: kurgan case - upper.difference(lower), isGeosValid={bbox_geom.isGeosValid()}')
+            else:
+                QMessageBox.warning(
+                    None, 'topo_ua',
+                    'Замкнені лінії укосу не мають вкладення (один полігон не містить інший). '
+                    'Бергштрихи не будуть побудовані.')
+                return
+
+            if not bbox_geom.isGeosValid() or bbox_geom.isEmpty():
+                QMessageBox.warning(
+                    None, 'topo_ua',
+                    'Загальна область укосу має самоперетин або невалідну геометрію. '
+                    'Бергштрихи не будуть побудовані.')
+                return
+
+            polygon = bbox_geom
+        else:
+            # Variant 1: upper start→end, connector upper_end→lower_end,
+            #            lower end→start, connector lower_start→upper start
+            ring = upper_pts + list(reversed(lower_pts)) + [upper_pts[0]]
             polygon = QgsGeometry.fromPolygonXY([ring])
-            _debug(f'_build_bounding_polygon: variant2 isGeosValid={polygon.isGeosValid()}')
+            _debug(f'_build_bounding_polygon: variant1 isGeosValid={polygon.isGeosValid()}')
 
-        if not polygon.isGeosValid():
-            QMessageBox.warning(
-                None, 'topo_ua',
-                'Загальна область укосу має самоперетин або '
-                'невалідну геометрію. Бергштрихи не будуть побудовані.')
-            return
+            if not polygon.isGeosValid():
+                # Variant 2: upper start→end, connect to lower start,
+                #            lower start→end, connect back to upper start
+                # Include ALL lower points (no [1:] slice that skips first point)
+                ring = upper_pts + lower_pts + [upper_pts[0]]
+                polygon = QgsGeometry.fromPolygonXY([ring])
+                _debug(f'_build_bounding_polygon: variant2 isGeosValid={polygon.isGeosValid()}')
+
+            if not polygon.isGeosValid():
+                QMessageBox.warning(
+                    None, 'topo_ua',
+                    'Загальна область укосу має самоперетин або '
+                    'невалідну геометрію. Бергштрихи не будуть побудовані.')
+                return
 
         # Create feature with slope_id
         bbox_feat = QgsFeature(bbox_layer.fields())
