@@ -8,6 +8,7 @@ from qgis.core import (
     Qgis,
     QgsFeature,
     QgsField,
+    QgsFillSymbol,
     QgsGeometry,
     QgsLineSymbol,
     QgsMessageLog,
@@ -32,10 +33,12 @@ _SLOPE_CONFIG = {
     'g9': {
         'upper_name': '330.б).верх Укоси неукріплені',
         'lower_name': '330.б).низ Укоси неукріплені',
+        'bbox_name': '330.б).Обмежуюча область укосу неукріплений',
     },
     'g10': {
         'upper_name': '331.б).верх Укоси укріплені',
         'lower_name': '331.б).низ Укоси укріплені',
+        'bbox_name': '331.б).Обмежуюча область укосу укріплений',
     },
 }
 
@@ -1949,9 +1952,10 @@ class _SlopeDigitizer:
             layer.changeAttributeValue(fid, idx, self.slope_id)
 
         # commitChanges() emits editingStopped → _on_editing_stopped →
-        # _cleanup(), which clears self.slope_id and self.lower_layer.
+        # _cleanup(), which clears self.slope_id, self.upper_layer, self.lower_layer.
         # Save references before they are wiped.
         slope_id = self.slope_id
+        upper_layer = self.upper_layer
         lower_layer = self.lower_layer
 
         if not layer.commitChanges():
@@ -1963,6 +1967,7 @@ class _SlopeDigitizer:
 
         # Restore instance attributes cleared by _cleanup() during commitChanges()
         self.slope_id = slope_id
+        self.upper_layer = upper_layer
         if self.lower_layer is None and lower_layer is not None:
             self.lower_layer = lower_layer
 
@@ -2007,15 +2012,30 @@ class _SlopeDigitizer:
         # _cleanup() triggered via editingStopped signal.
         slope_id = self.slope_id
 
+        # Save layer references before commitChanges() — commitChanges()
+        # triggers editingStopped → _cleanup() which clears self.upper_layer
+        # and self.lower_layer.
+        upper_layer = self.upper_layer
+        lower_layer = self.lower_layer
+
         idx = layer.fields().indexOf('slope_id')
         if idx >= 0:
             layer.changeAttributeValue(fid, idx, slope_id)
 
-        if layer.commitChanges():
+        commit_ok = layer.commitChanges()
+        _debug(f'_commit_lower: commitChanges result={commit_ok}')
+
+        if commit_ok:
             # Clear the flag — pair is complete
             self._set_top_alone_guid('')
             QMessageBox.information(None, 'topo_ua',
                 'Обидві лінії укосу збережено.')
+            # Build bounding polygon for the completed slope pair
+            if upper_layer is not None and lower_layer is not None:
+                _debug('_commit_lower: calling _build_bounding_polygon')
+                self._build_bounding_polygon(upper_layer, lower_layer, slope_id)
+            else:
+                _debug('_commit_lower: upper_layer or lower_layer is None, skipping bbox')
         else:
             # Commit failed — clear flag to allow retry / new slope creation
             self._set_top_alone_guid('')
@@ -2025,6 +2045,197 @@ class _SlopeDigitizer:
                 'Верхня лінія збережена, але пара не закінчена.')
 
         self._cleanup()
+
+    def _build_bounding_polygon(self, upper_layer, lower_layer, slope_id):
+        """Build bounding polygon for the completed slope pair (upper + lower).
+
+        Polygon ring: upper start→end, connector upper_end→lower_end,
+        lower end→start, connector lower_start→upper_start.
+        If self-intersection, reverse lower line order and retry.
+        Style: semi-transparent gray fill, black thin outline.
+        """
+        _debug(f'_build_bounding_polygon: START slope_id={slope_id} group={self.group_id}')
+
+        project = QgsProject.instance()
+        config = _SLOPE_CONFIG.get(self.group_id)
+        if not config:
+            _debug(f'_build_bounding_polygon: config not found for group {self.group_id}')
+            return
+
+        # Find existing bounding polygon layer or create new one
+        bbox_layer = None
+        for layer in project.mapLayers().values():
+            if (isinstance(layer, QgsVectorLayer) and layer.isValid()
+                    and layer.name() == config.get('bbox_name', 'Обмежуюча область укосу')
+                    and layer.customProperty('topo_ua/slope_bbox') == 'true'):
+                bbox_layer = layer
+                _debug(f'_build_bounding_polygon: found existing bbox layer: {layer.name()}')
+                break
+
+        if bbox_layer is None:
+            _debug('_build_bounding_polygon: bbox layer not found, creating new one')
+            bbox_layer = self._create_bbox_layer(config, project)
+            if bbox_layer is None:
+                _debug('_build_bounding_polygon: _create_bbox_layer returned None')
+                return
+            _debug(f'_build_bounding_polygon: created bbox layer: {bbox_layer.name()}')
+
+        # Get upper line feature matching slope_id
+        upper_feat = None
+        upper_count = 0
+        upper_slope_idx = upper_layer.fields().indexOf('slope_id')
+        for f in upper_layer.getFeatures():
+            upper_count += 1
+            if upper_slope_idx >= 0 and f[upper_slope_idx] == slope_id:
+                upper_feat = f
+                break
+        _debug(f'_build_bounding_polygon: upper_layer feature count={upper_count}, found={upper_feat is not None}, matched slope_id={slope_id}')
+        if upper_feat is None:
+            QMessageBox.warning(
+                None, 'topo_ua',
+                'Не знайдено геометрію верхньої лінії укосу для поточного slope_id.')
+            return
+
+        upper_geom = upper_feat.geometry()
+        _debug(f'_build_bounding_polygon: upper_geom type={upper_geom.wkbType()}, isSimple={upper_geom.isSimple()}')
+        if not upper_geom.isSimple():
+            QMessageBox.warning(
+                None, 'topo_ua',
+                'Верхня лінія укосу має самоперетин. '
+                'Бергштрихи не будуть побудовані.')
+            return
+
+        # Get lower line feature matching slope_id
+        lower_feat = None
+        lower_count = 0
+        lower_slope_idx = lower_layer.fields().indexOf('slope_id')
+        for f in lower_layer.getFeatures():
+            lower_count += 1
+            if lower_slope_idx >= 0 and f[lower_slope_idx] == slope_id:
+                lower_feat = f
+                break
+        _debug(f'_build_bounding_polygon: lower_layer feature count={lower_count}, found={lower_feat is not None}, matched slope_id={slope_id}')
+        if lower_feat is None:
+            QMessageBox.warning(
+                None, 'topo_ua',
+                'Не знайдено геометрію нижньої лінії укосу для поточного slope_id.')
+            return
+
+        lower_geom = lower_feat.geometry()
+        _debug(f'_build_bounding_polygon: lower_geom type={lower_geom.wkbType()}, isSimple={lower_geom.isSimple()}')
+        if not lower_geom.isSimple():
+            QMessageBox.warning(
+                None, 'topo_ua',
+                'Нижня лінія укосу має самоперетин. '
+                'Бергштрихи не будуть побудовані.')
+            return
+
+        # Build polygon ring
+        upper_pts = upper_geom.asPolyline()
+        lower_pts = lower_geom.asPolyline()
+        _debug(f'_build_bounding_polygon: upper_pts count={len(upper_pts)}, lower_pts count={len(lower_pts)}')
+        _debug(f'_build_bounding_polygon: upper_pts={upper_pts[:3]}...' if len(upper_pts) > 3 else f'_build_bounding_polygon: upper_pts={upper_pts}')
+        _debug(f'_build_bounding_polygon: lower_pts={lower_pts[:3]}...' if len(lower_pts) > 3 else f'_build_bounding_polygon: lower_pts={lower_pts}')
+
+        if len(upper_pts) < 2 or len(lower_pts) < 2:
+            QMessageBox.warning(
+                None, 'topo_ua',
+                'Одна з ліній укосу має менше двох точок.')
+            return
+
+        # Variant 1: upper start→end, connector upper_end→lower_end,
+        #            lower end→start, connector lower_start→upper start
+        ring = upper_pts + list(reversed(lower_pts)) + [upper_pts[0]]
+        polygon = QgsGeometry.fromPolygonXY([ring])
+        _debug(f'_build_bounding_polygon: variant1 isGeosValid={polygon.isGeosValid()}')
+
+        if not polygon.isGeosValid():
+            # Variant 2: upper start→end, connect to lower start,
+            #            lower start→end, connect back to upper start
+            # Include ALL lower points (no [1:] slice that skips first point)
+            ring = upper_pts + lower_pts + [upper_pts[0]]
+            polygon = QgsGeometry.fromPolygonXY([ring])
+            _debug(f'_build_bounding_polygon: variant2 isGeosValid={polygon.isGeosValid()}')
+
+        if not polygon.isGeosValid():
+            QMessageBox.warning(
+                None, 'topo_ua',
+                'Загальна область укосу має самоперетин або '
+                'невалідну геометрію. Бергштрихи не будуть побудовані.')
+            return
+
+        # Create feature with slope_id
+        bbox_feat = QgsFeature(bbox_layer.fields())
+        bbox_feat.setGeometry(polygon)
+        idx = bbox_layer.fields().indexOf('slope_id')
+        if idx >= 0:
+            bbox_feat.setAttribute(idx, slope_id)
+
+        _debug(f'_build_bounding_polygon: adding feature to bbox_layer, fields count={bbox_layer.fields().count()}')
+        bbox_layer.startEditing()
+        ok = bbox_layer.dataProvider().addFeature(bbox_feat)
+        _debug(f'_build_bounding_polygon: addFeature result={ok}')
+        bbox_layer.commitChanges()
+        _debug(f'_build_bounding_polygon: commitChanges done')
+
+        if not ok:
+            QMessageBox.warning(
+                None, 'topo_ua',
+                'Не вдалося додати обмежувальний полігон укосу.')
+            return
+
+        _debug(f'_SlopeDigitizer: bounding polygon built for slope_id={slope_id}')
+
+    def _create_bbox_layer(self, config, project):
+        """Create bounding polygon layer as a temporary memory layer."""
+        _debug(f'_create_bbox_layer: START group={self.group_id}')
+        name = config.get('bbox_name', 'Обмежуюча область укосу')
+        _debug(f'_create_bbox_layer: name={name}')
+
+        # Check if layer already exists
+        for layer in project.mapLayers().values():
+            if (isinstance(layer, QgsVectorLayer) and layer.isValid()
+                    and layer.name() == name
+                    and layer.customProperty('topo_ua/slope_bbox') == 'true'):
+                _debug(f'_create_bbox_layer: existing bbox layer found: {layer.name()}')
+                return layer
+
+        specification = {
+            'name': name,
+            'geometry': 'Polygon',
+            'fields': [
+                {'name': 'slope_id', 'type': 'string'},
+            ]
+        }
+        _debug(f'_create_bbox_layer: specification={specification}')
+
+        layer = self.dockwidget._layer_manager._create_memory_layer(
+            specification, project.crs(), f'slope_bbox_{self.group_id}')
+        if layer is None:
+            _debug('_create_bbox_layer: _create_memory_layer returned None')
+            return None
+        _debug(f'_create_bbox_layer: memory layer created: {layer.name()} valid={layer.isValid()}')
+
+        layer.updateFields()
+        _debug(f'_create_bbox_layer: fields count={layer.fields().count()}')
+
+        layer.setCustomProperty('topo_ua/slope_bbox', 'true')
+
+        # Style: semi-transparent gray fill, black thin outline
+        fill_symbol = QgsFillSymbol.createSimple({
+            'color': '128,128,128,100',
+            'outline_color': '0,0,0',
+            'outline_width': '0.2',
+            'outline_style': 'solid',
+        })
+        layer.renderer().setSymbol(fill_symbol)
+        layer.triggerRepaint()
+
+        project.addMapLayer(layer)
+        self.dockwidget._layer_manager._connect_layer(layer)
+
+        _debug(f'_create_bbox_layer: created bbox layer {name}')
+        return layer
 
     def _on_editing_stopped(self):
         """Handle editing stopped (cancellation or completion)."""
