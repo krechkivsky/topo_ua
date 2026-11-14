@@ -691,10 +691,8 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
 
         slope_type = (
             'неукріплений' if group_id == 'g9' else 'укріплений')
-        QMessageBox.information(
-            None, 'topo_ua',
-            f'Створення укосу {slope_type} скасовано. '
-            f'Верхня лінія видалена.')
+        _debug(f'Створення укосу {slope_type} скасовано. '
+               f'Верхня лінія видалена.')
         return True
 
     def _on_map_tool_set(self, new_tool, old_tool):
@@ -938,10 +936,8 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             self._dev_mode_checkbox.blockSignals(False)
             self._update_dev_mode_ui(True)
             self._update_window_title()
-            QMessageBox.information(
-                None, 'topo_ua',
-                'Режим розробника бібліотеки увімкнено.\n'
-                'Знову клацніть на знак, щоб створити шар.')
+            _debug('Режим розробника бібліотеки увімкнено. '
+                   'Знову клацніть на знак, щоб створити шар.')
 
     def _show_group_explanations(self, _group_id, description):
         if description.startswith('0,'):
@@ -2296,9 +2292,7 @@ class _SlopeDigitizer:
             # User cancelled without adding a feature
             if self._step == 'upper':
                 # No upper was saved, no GUID set — just clean up
-                QMessageBox.information(
-                    None, 'topo_ua',
-                    'Оцифрування верхньої лінії укосу скасовано.')
+                _debug('Оцифрування верхньої лінії укосу скасовано.')
                 self._cleanup()
             elif self._step == 'lower':
                 # Lower digitizing cancelled: upper already saved, GUID in flag.
@@ -2335,10 +2329,8 @@ class _SlopeDigitizer:
 
         slope_type = (
             'неукріплений' if self.group_id == 'g9' else 'укріплений')
-        QMessageBox.information(
-            None, 'topo_ua',
-            f'Створення укосу {slope_type} скасовано. '
-            f'Верхня лінія видалена.')
+        _debug(f'Створення укосу {slope_type} скасовано. '
+               f'Верхня лінія видалена.')
 
     def cancel(self):
         """Public entry point for explicit cancellation of unfinished slope."""
