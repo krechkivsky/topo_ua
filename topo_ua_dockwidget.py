@@ -349,6 +349,9 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self.unreinforced_slope_top_alone_GUID = ''
         self.reinforced_slope_top_alone_GUID = ''
 
+        # Поточний об'єкт _SlopeDigitizer (двайтапове оцифрування укосу)
+        self._slope_digitizer = None
+
         # Захист від рекурсивного виклику mapToolSet
         self._map_tool_set_guard = False
 
