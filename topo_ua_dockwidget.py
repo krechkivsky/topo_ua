@@ -11,18 +11,22 @@ from qgis.core import (
     QgsFillSymbol,
     QgsGeometry,
     QgsLineSymbol,
+    QgsMarkerSymbol,
     QgsMessageLog,
+    QgsPointXY,
     QgsProject,
+    QgsUnitTypes,
     QgsVectorDataProvider,
     QgsVectorLayer,
     QgsWkbTypes,
 )
 from qgis.PyQt import QtCore, QtGui, QtWidgets
+from qgis.PyQt.QtCore import QVariant
 from qgis.PyQt.QtWidgets import QInputDialog, QMessageBox
 from qgis.PyQt.QtSvg import QSvgRenderer
 
 from .layer_manager import TopoUaLayerManager
-from .settings import is_developer_mode, set_developer_mode
+from .settings import is_developer_mode, plugin_settings, set_developer_mode
 
 
 COMMON_TITLE = (
@@ -49,6 +53,14 @@ for _group_id, _config in _SLOPE_CONFIG.items():
     _SLOPE_LAYER_TO_GROUP[_config['lower_name']] = _group_id
 
 DEBUG = True
+
+# Бергштрихи: відстань між ними на папері (мм), 1..3, зберігається в QSettings
+BERG_DIST_KEY = 'berg_dist'
+BERG_DIST_DEFAULT = 2.0
+BERG_DIST_MIN = 1.0
+BERG_DIST_MAX = 3.0
+LINE_WIDTH_MM = 0.1
+DOT_DIAMETER_MM = 0.2
 
 
 def _debug(message):
@@ -1037,7 +1049,55 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         scale_group_layout.addWidget(btn_change_scale)
 
         layout.addWidget(scale_group)
+
+        berg_group = QtWidgets.QGroupBox('Бергштрихи укосу')
+        berg_group_layout = QtWidgets.QVBoxLayout(berg_group)
+        berg_group_layout.setContentsMargins(10, 10, 10, 10)
+        berg_group_layout.setSpacing(6)
+
+        row = QtWidgets.QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+        lbl = QtWidgets.QLabel('Відстань між бергштрихами на папері (мм):')
+        lbl.setFixedWidth(260)
+        row.addWidget(lbl)
+        self._berg_dist_spin = QtWidgets.QDoubleSpinBox()
+        self._berg_dist_spin.setRange(BERG_DIST_MIN, BERG_DIST_MAX)
+        self._berg_dist_spin.setDecimals(1)
+        self._berg_dist_spin.setSingleStep(0.1)
+        self._berg_dist_spin.setValue(BERG_DIST_DEFAULT)
+        self._berg_dist_spin.setToolTip(
+            'Відстань міжбергштрихового интервалу на макеті плану, 1–3 мм.')
+        settings = plugin_settings()
+        current = float(
+            settings.value(BERG_DIST_KEY, BERG_DIST_DEFAULT, type=float))
+        self._berg_dist_spin.setValue(
+            max(BERG_DIST_MIN, min(BERG_DIST_MAX, current)))
+        self._berg_dist_spin.valueChanged.connect(self._on_berg_dist_changed)
+        row.addWidget(self._berg_dist_spin)
+        row.addStretch(1)
+        berg_group_layout.addLayout(row)
+
+        self._berg_dist_info = QtWidgets.QLabel()
+        self._berg_dist_info.setWordWrap(True)
+        self._berg_dist_info.setStyleSheet('color: #555555; font-size: 11px;')
+        self._update_berg_dist_info()
+        berg_group_layout.addWidget(self._berg_dist_info)
+
+        layout.addWidget(berg_group)
+
         layout.addStretch(1)
+
+    def _update_berg_dist_info(self):
+        val = self._berg_dist_spin.value()
+        self._berg_dist_info.setText(
+            f'<span style="color: #555555;">Довгий бергштрих — 90% довжини '
+            f'відрізка, короткий — 30%. '
+            f'Чергуються кожні {val} мм по верхній лінії укосу.</span>')
+
+    def _on_berg_dist_changed(self, value):
+        plugin_settings().setValue(BERG_DIST_KEY, float(value))
+        self._update_berg_dist_info()
 
     def _update_scale_info(self):
         project = QgsProject.instance()
@@ -1715,10 +1775,6 @@ class _SlopeDigitizer:
     def _start_editing(self, layer):
         """Start standard QGIS editing on layer and activate digitizing tool."""
         if layer is None:
-            QgsMessageLog.logMessage(
-                'topo_ua_SLOPE_DEBUG | _start_editing ENTRY | layer=None | '
-                'Cannot proceed — layer is None.',
-                'topo_ua_SLOPE_DEBUG')
             QMessageBox.warning(
                 None, 'topo_ua',
                 'Шар для оцифрування не доступний. Операцію скасовано.')
@@ -1730,19 +1786,6 @@ class _SlopeDigitizer:
             all_layers = list(project.mapLayers().values())
             active_layer = self.dockwidget._iface.activeLayer()
             selected_layer = active_layer
-
-            QgsMessageLog.logMessage(
-                f'topo_ua_SLOPE_DEBUG | _start_editing ENTRY | '
-                f'target_layer={layer.name()}, target_id={layer.id()}, '
-                f'target_valid={layer.isValid()}, '
-                f'target_editable={layer.isEditable()}, '
-                f'target_geom={QgsWkbTypes.displayString(layer.wkbType())}, '
-                f'target_in_project={layer in all_layers}, '
-                f'activeLayer={active_layer.name() if active_layer else None} '
-                f'({active_layer.id() if active_layer else None}), '
-                f'selected_layer={selected_layer.name() if selected_layer else None} '
-                f'({selected_layer.id() if selected_layer else None})',
-                'topo_ua_SLOPE_DEBUG')
 
             # Disconnect editingStopped from previous layer if any
             if self._current_layer is not None:
@@ -1757,20 +1800,9 @@ class _SlopeDigitizer:
             # Make this layer the active layer in the project tree
             self.dockwidget._iface.setActiveLayer(layer)
             active_after_set = self.dockwidget._iface.activeLayer()
-            QgsMessageLog.logMessage(
-                f'topo_ua_SLOPE_DEBUG | _start_editing AFTER_SET_ACTIVE | '
-                f'setActiveLayer called on {layer.name()}, '
-                f'activeLayer after set={active_after_set.name() if active_after_set else None} '
-                f'({active_after_set.id() if active_after_set else None}), '
-                f'match={active_after_set == layer}',
-                'topo_ua_SLOPE_DEBUG')
 
             layer.startEditing()
             editable = layer.isEditable()
-            QgsMessageLog.logMessage(
-                f'topo_ua_SLOPE_DEBUG | _start_editing AFTER_START_EDITING | '
-                f'layer={layer.name()}, isEditable={editable}',
-                'topo_ua_SLOPE_DEBUG')
 
             self._feature_added = False
             layer.featureAdded.connect(self._on_feature_added)
@@ -1779,16 +1811,8 @@ class _SlopeDigitizer:
             # Activate the QGIS digitizing tool (Add Feature) for this layer
             add_feature_action = getattr(
                 self.dockwidget._iface, 'actionAddFeature', None)
-            QgsMessageLog.logMessage(
-                f'topo_ua_SLOPE_DEBUG | _start_editing BEFORE_ADD_FEATURE | '
-                f'actionAddFeature available={add_feature_action is not None}',
-                'topo_ua_SLOPE_DEBUG')
             if callable(add_feature_action):
                 action = add_feature_action()
-                QgsMessageLog.logMessage(
-                    f'topo_ua_SLOPE_DEBUG | _start_editing AFTER_ADD_FEATURE_GET | '
-                    f'action returned={action is not None}',
-                    'topo_ua_SLOPE_DEBUG')
                 if action is not None:
                     # Встановлюємо прапор внутрішньої активації, щоб
                     # _on_map_tool_set не перехоплював цей виклик
@@ -1797,38 +1821,15 @@ class _SlopeDigitizer:
                         action.trigger()
                     finally:
                         self.dockwidget._slope_internal_activation = False
-                    active_after_trigger = self.dockwidget._iface.activeLayer()
-                    QgsMessageLog.logMessage(
-                        f'topo_ua_SLOPE_DEBUG | _start_editing AFTER_TRIGGER | '
-                        f'activeLayer={active_after_trigger.name() if active_after_trigger else None} '
-                        f'({active_after_trigger.id() if active_after_trigger else None}), '
-                        f'match={active_after_trigger == layer}',
-                        'topo_ua_SLOPE_DEBUG')
 
-            QgsMessageLog.logMessage(
-                f'topo_ua_SLOPE_DEBUG | _start_editing EXIT | '
-                f'editing started on {layer.name()}, step={self._step}',
-                'topo_ua_SLOPE_DEBUG')
         except Exception:
-            QgsMessageLog.logMessage(
-                'topo_ua_SLOPE_DEBUG | _start_editing EXCEPTION | '
-                f'{traceback.format_exc()}',
-                'topo_ua_SLOPE_DEBUG')
             raise
 
     def _prepare_lower_layer(self):
         """Prepare the lower layer for digitizing: set active, start editing,
         activate digitizing tool. Returns True on success."""
         try:
-            QgsMessageLog.logMessage(
-                f'topo_ua_SLOPE_DEBUG | _prepare_lower_layer ENTRY | '
-                f'self.lower_layer={self.lower_layer}',
-                'topo_ua_SLOPE_DEBUG')
             if self.lower_layer is None:
-                QgsMessageLog.logMessage(
-                    'topo_ua_SLOPE_DEBUG | _prepare_lower_layer FAIL | '
-                    'self.lower_layer is None',
-                    'topo_ua_SLOPE_DEBUG')
                 return False
 
             lower = self.lower_layer
@@ -1836,73 +1837,28 @@ class _SlopeDigitizer:
             all_layers = list(project.mapLayers().values())
             active_layer_before = self.dockwidget._iface.activeLayer()
 
-            QgsMessageLog.logMessage(
-                f'topo_ua_SLOPE_DEBUG | _prepare_lower_layer LAYER_INFO | '
-                f'lower_name={lower.name()}, lower_id={lower.id()}, '
-                f'isValid={lower.isValid()}, '
-                f'isEditable={lower.isEditable()}, '
-                f'geom={QgsWkbTypes.displayString(lower.wkbType())}, '
-                f'in_project={lower in all_layers}, '
-                f'project_layers={[l.name() for l in all_layers]}, '
-                f'activeLayer_before={active_layer_before.name() if active_layer_before else None} '
-                f'({active_layer_before.id() if active_layer_before else None})',
-                'topo_ua_SLOPE_DEBUG')
-
             provider_capabilities = lower.dataProvider().capabilities()
             can_edit = bool(
                 provider_capabilities & QgsVectorDataProvider.AddFeatures)
-            QgsMessageLog.logMessage(
-                f'topo_ua_SLOPE_DEBUG | _prepare_lower_layer PROVIDER | '
-                f'capabilities={provider_capabilities}, '
-                f'can_add_features={can_edit}',
-                'topo_ua_SLOPE_DEBUG')
 
             # Stop editing upper layer if it is still in editing mode
             if (self.upper_layer is not None
                     and self.upper_layer.isEditable()):
-                QgsMessageLog.logMessage(
-                    f'topo_ua_SLOPE_DEBUG | _prepare_lower_layer COMMIT_UPPER | '
-                    f'committing upper_layer={self.upper_layer.name()} '
-                    f'({self.upper_layer.id()})',
-                    'topo_ua_SLOPE_DEBUG')
                 self.upper_layer.commitChanges()
 
             self._step = 'lower'
-            QgsMessageLog.logMessage(
-                f'topo_ua_SLOPE_DEBUG | _prepare_lower_layer CALL_START_EDITING | '
-                f'calling _start_editing on {lower.name()} ({lower.id()})',
-                'topo_ua_SLOPE_DEBUG')
             self._start_editing(lower)
 
             # Verify the layer is active and editable
             active_layer_after = self.dockwidget._iface.activeLayer()
             editable_after = lower.isEditable()
             active_match = (active_layer_after == lower)
-            QgsMessageLog.logMessage(
-                f'topo_ua_SLOPE_DEBUG | _prepare_lower_layer AFTER_START_EDITING | '
-                f'isEditable={editable_after}, '
-                f'activeLayer={active_layer_after.name() if active_layer_after else None} '
-                f'({active_layer_after.id() if active_layer_after else None}), '
-                f'target={lower.name()} ({lower.id()}), '
-                f'match={active_match}',
-                'topo_ua_SLOPE_DEBUG')
 
             if (not editable_after or not active_match):
-                QgsMessageLog.logMessage(
-                    f'topo_ua_SLOPE_DEBUG | _prepare_lower_layer FAIL | '
-                    f'isEditable={editable_after}, active_match={active_match}',
-                    'topo_ua_SLOPE_DEBUG')
                 return False
 
-            QgsMessageLog.logMessage(
-                'topo_ua_SLOPE_DEBUG | _prepare_lower_layer OK',
-                'topo_ua_SLOPE_DEBUG')
             return True
         except Exception:
-            QgsMessageLog.logMessage(
-                'topo_ua_SLOPE_DEBUG | _prepare_lower_layer EXCEPTION | '
-                f'{traceback.format_exc()}',
-                'topo_ua_SLOPE_DEBUG')
             raise
 
     def _on_feature_added(self, fid):
@@ -1968,23 +1924,9 @@ class _SlopeDigitizer:
         # Save GUID to the dockwidget flag for this slope type
         self._set_top_alone_guid(slope_id)
 
-        QgsMessageLog.logMessage(
-            f'topo_ua_SLOPE_DEBUG | _commit_upper AFTER_COMMIT | '
-            f'upper_layer={layer.name()} ({layer.id()}), '
-            f'slope_id={slope_id}, '
-            f'lower_layer={lower_layer.name() if lower_layer else None} '
-            f'({lower_layer.id() if lower_layer else None}), '
-            f'flag_set={self._get_top_alone_guid()}',
-            'topo_ua_SLOPE_DEBUG')
-
         # Show confirmation message first; prepare the lower layer only after
         # the user clicks OK, so the digitizing tool stays active.
         _debug('Завершено створення верхньої лінії укосу.')
-
-        QgsMessageLog.logMessage(
-            f'topo_ua_SLOPE_DEBUG | _commit_upper AFTER_OK_DIALOG | '
-            f'user clicked OK, proceeding to _prepare_lower_layer',
-            'topo_ua_SLOPE_DEBUG')
 
         # Prepare the lower layer for digitizing after user confirmation
         if not self._prepare_lower_layer():
@@ -2023,6 +1965,7 @@ class _SlopeDigitizer:
             if upper_layer is not None and lower_layer is not None:
                 _debug('_commit_lower: calling _build_bounding_polygon')
                 self._build_bounding_polygon(upper_layer, lower_layer, slope_id)
+                self._create_bergshchirs(upper_layer, lower_layer, slope_id)
             else:
                 _debug('_commit_lower: upper_layer or lower_layer is None, skipping bbox')
         else:
@@ -2034,6 +1977,375 @@ class _SlopeDigitizer:
                 'Верхня лінія збережена, але пара не закінчена.')
 
         self._cleanup()
+
+    def _mm_to_map_units(self, mm, scale):
+        """Convert mm on paper (scale denominator 1:scale) to CRS map units."""
+        project = QgsProject.instance()
+        crs = project.crs()
+        meters = mm * scale / 1000.0
+        units = crs.mapUnits()
+        if units == QgsUnitTypes.DistanceMeters:
+            return meters
+        if units == QgsUnitTypes.DistanceKilometers:
+            return meters / 1000.0
+        if units == QgsUnitTypes.DistanceFeet:
+            return meters * 3.280839895
+        if units == QgsUnitTypes.DistanceNauticalMiles:
+            return meters / 1852.0
+        return meters
+
+    @staticmethod
+    def _slope_type_label(group_id):
+        return 'неукріплений' if group_id == 'g9' else 'укріплений'
+
+    def _berg_layer_name(self, kind):
+        slope_type = self._slope_type_label(self.group_id)
+        if kind == 'line':
+            return f'Бергштрихи укосу {slope_type}'
+        return f'Точки укосу {slope_type}'
+
+    def _get_or_create_bergshchir_layer(self, config, project):
+        """Get existing bergshchir line layer (and dot layer for reinforced)
+        or create new memory layers."""
+        line_name = self._berg_layer_name('line')
+        dot_name = self._berg_layer_name('dot')
+        is_reinforced = self.group_id == 'g10'
+
+        line_layer = None
+        dot_layer = None
+        for layer in project.mapLayers().values():
+            if not (isinstance(layer, QgsVectorLayer) and layer.isValid()):
+                continue
+            prop = layer.customProperty('topo_ua/bergshchir')
+            if layer.name() == line_name and prop == 'true':
+                line_layer = layer
+            if is_reinforced and layer.name() == dot_name and prop == 'dot':
+                dot_layer = layer
+
+        if line_layer is not None and (not is_reinforced or dot_layer is not None):
+            self._ensure_berg_id_field(line_layer)
+            if is_reinforced:
+                self._ensure_berg_id_field(dot_layer)
+            return line_layer, dot_layer
+
+        # Create line layer
+        specification = {
+            'name': line_name,
+            'geometry': 'LineString',
+            'fields': [
+                {'name': 'slope_id', 'type': 'string'},
+                {'name': 'group_id', 'type': 'string'},
+            ],
+        }
+        line_layer = self.dockwidget._layer_manager._create_memory_layer(
+            specification, project.crs(), f'bergshchir_{self.group_id}')
+        if line_layer is None:
+            return None, None
+        line_layer.updateFields()
+        line_layer.setCustomProperty('topo_ua/bergshchir', 'true')
+        line_layer.setCustomProperty('topo_ua/gpkg_path',
+                                     str(Path(project.fileName()).with_suffix('.gpkg')))
+
+        symbol = QgsLineSymbol.createSimple({
+            'color': '0,0,0',
+            'width': str(LINE_WIDTH_MM),
+            'line_style': 'solid',
+        })
+        line_layer.renderer().setSymbol(symbol)
+        line_layer.triggerRepaint()
+
+        dot_layer = None
+        if is_reinforced:
+            dot_spec = {
+                'name': dot_name,
+                'geometry': 'Point',
+                'fields': [
+                    {'name': 'slope_id', 'type': 'string'},
+                    {'name': 'group_id', 'type': 'string'},
+                ],
+            }
+            dot_layer = self.dockwidget._layer_manager._create_memory_layer(
+                dot_spec, project.crs(), f'berg_dot_{self.group_id}')
+            if dot_layer is not None:
+                dot_layer.updateFields()
+                dot_layer.setCustomProperty('topo_ua/bergshchir', 'dot')
+                dot_layer.setCustomProperty(
+                    'topo_ua/gpkg_path',
+                    str(Path(project.fileName()).with_suffix('.gpkg')))
+                dot_symbol = QgsMarkerSymbol.createSimple({
+                    'color': '0,0,0',
+                    'size': str(DOT_DIAMETER_MM),
+                    'name': 'circle',
+                })
+                dot_layer.renderer().setSymbol(dot_symbol)
+                dot_layer.triggerRepaint()
+
+        project.addMapLayer(line_layer)
+        self.dockwidget._layer_manager._connect_layer(line_layer)
+        if dot_layer is not None:
+            project.addMapLayer(dot_layer)
+            self.dockwidget._layer_manager._connect_layer(dot_layer)
+
+        self._ensure_berg_id_field(line_layer)
+        if dot_layer is not None:
+            self._ensure_berg_id_field(dot_layer)
+        return line_layer, dot_layer
+
+    def _ensure_berg_id_field(self, layer):
+        if layer.fields().indexOf('slope_id') < 0:
+            layer.dataProvider().addAttributes(
+                [QgsField('slope_id', QVariant.String),
+                 QgsField('group_id', QVariant.String)])
+            layer.updateFields()
+
+    def _berg_dist_map_units(self, project):
+        """Read berg_dist from QSettings (mm) and convert to map units."""
+        settings = plugin_settings()
+        berg_dist_mm = float(
+            settings.value(BERG_DIST_KEY, BERG_DIST_DEFAULT, type=float))
+        berg_dist_mm = max(BERG_DIST_MIN, min(BERG_DIST_MAX, berg_dist_mm))
+        scale = self._working_scale_number(project)
+        if scale is None:
+            canvas = self.dockwidget._iface.mapCanvas()
+            scale = round(canvas.scale()) if canvas is not None else 1000
+        return self._mm_to_map_units(berg_dist_mm, scale), berg_dist_mm
+
+    def _working_scale_number(self, project):
+        scale, _ = project.readEntry('topo_ua', 'working_scale', '')
+        fixed, _ = project.readBoolEntry('topo_ua', 'working_scale_fixed', False)
+        if scale and fixed and scale.isdigit():
+            return int(scale)
+        legacy = project.property('topo_ua/working_scale')
+        legacy_fixed = project.property('topo_ua/working_scale_fixed')
+        if legacy and str(legacy_fixed).lower() == 'true' and str(legacy).isdigit():
+            return int(legacy)
+        return None
+
+    def _create_bergshchirs(self, upper_layer, lower_layer, slope_id):
+        """Create bergshchir hachure lines along the slope pair.
+
+        Samples equidistant points along the upper line at berg_dist intervals
+        (long at even positions starting with long at the line start, short at
+        odd positions). Each hachure connects the upper sample point to the
+        corresponding lower sample point (fraction t scaled by
+        bottom_length/top_length). Long hachure = 90% of segment length,
+        short = 30%. For reinforced slopes a black dot (0.2 mm) is placed at
+        40% of each segment.
+        """
+        project = QgsProject.instance()
+        config = _SLOPE_CONFIG.get(self.group_id)
+        if not config:
+            return
+
+        berg_dist, berg_dist_mm = self._berg_dist_map_units(project)
+        if berg_dist <= 0:
+            _debug(f'_create_bergshchirs: invalid berg_dist {berg_dist}')
+            return
+
+        line_layer, dot_layer = self._get_or_create_bergshchir_layer(
+            config, project)
+        if line_layer is None:
+            _debug('_create_bergshchirs: failed to create bergshchir layer')
+            return
+
+        upper_feat = None
+        for f in upper_layer.getFeatures():
+            if f['slope_id'] == slope_id:
+                upper_feat = f
+                break
+        if upper_feat is None:
+            _debug(f'_create_bergshchirs: upper feature not found for {slope_id}')
+            return
+
+        lower_feat = None
+        for f in lower_layer.getFeatures():
+            if f['slope_id'] == slope_id:
+                lower_feat = f
+                break
+        if lower_feat is None:
+            _debug(f'_create_bergshchirs: lower feature not found for {slope_id}')
+            return
+
+        upper_geom = upper_feat.geometry()
+        lower_geom = lower_feat.geometry()
+        top_length = upper_geom.length()
+        bottom_length = lower_geom.length()
+        if top_length <= 0 or bottom_length <= 0:
+            _debug('_create_bergshchirs: degenerate line length')
+            return
+
+    @staticmethod
+    @staticmethod
+    def _orient(a, b, c):
+        """Orientation sign of triplet (a,b,c): >0 left turn, <0 right turn, 0 collinear."""
+        return (b.x() - a.x()) * (c.y() - a.y()) - (b.y() - a.y()) * (c.x() - a.x())
+
+    @staticmethod
+    def _segments_properly_intersect(p1, p2, p3, p4):
+        """True if segments p1p2 and p3p4 properly cross (excluding shared endpoints)."""
+        o1 = _SlopeDigitizer._orient(p1, p2, p3)
+        o2 = _SlopeDigitizer._orient(p1, p2, p4)
+        o3 = _SlopeDigitizer._orient(p3, p4, p1)
+        o4 = _SlopeDigitizer._orient(p3, p4, p2)
+        return (o1 * o2 < 0) and (o3 * o4 < 0)
+
+    def _connectors_intersect(self, connectors):
+        """Return True if any two full connector segments cross each other."""
+        n = len(connectors)
+        for i in range(n):
+            a1, a2 = connectors[i]
+            for j in range(i + 1, n):
+                b1, b2 = connectors[j]
+                # Skip adjacent connectors that share an upper or lower sample point
+                if a1 == b1 or a2 == b2:
+                    continue
+                if self._segments_properly_intersect(a1, a2, b1, b2):
+                    return True
+        return False
+
+    def _build_berg_samples(self, upper_geom, lower_geom, berg_dist, top_length,
+                            bottom_length):
+        """Build bergshchir samples from upper/lower geometries.
+
+        Returns (line_features, dot_features, connectors) where connectors is a
+        list of (upper_pt, lower_pt) full connector segments.
+        """
+        line_features = []
+        dot_features = []
+        connectors = []
+        dist = 0.0
+        index = 0
+        eps = 1e-6
+        while dist <= top_length + eps:
+            upper_pt = upper_geom.interpolate(dist).asPoint()
+            lower_dist = dist * bottom_length / top_length
+            lower_pt = lower_geom.interpolate(lower_dist).asPoint()
+
+            connectors.append((upper_pt, lower_pt))
+
+            dx = lower_pt.x() - upper_pt.x()
+            dy = lower_pt.y() - upper_pt.y()
+            seg_len = (dx * dx + dy * dy) ** 0.5
+            if seg_len > eps:
+                ux = dx / seg_len
+                uy = dy / seg_len
+                hlen = seg_len * 0.9 if index % 2 == 0 else seg_len * 0.3
+                # Бергштрих починається на верхній лінії (upper_pt) і нахиляється
+                # до нижньої лінії на 90% (довгий) або 30% (короткий) відрізка.
+                is_short = index % 2 == 1
+                p1 = upper_pt
+                p2 = QgsPointXY(upper_pt.x() + ux * hlen, upper_pt.y() + uy * hlen)
+                feat = QgsFeature(self._berg_line_layer.fields())
+                feat.setGeometry(QgsGeometry.fromPolylineXY([p1, p2]))
+                feat.setAttribute(self._berg_slope_idx_line, self._berg_slope_id)
+                feat.setAttribute(self._berg_group_idx_line, self.group_id)
+                line_features.append(feat)
+
+                # Для укріплених укосів крапка ставиться лише на коротких бергштрихах
+                if (is_short
+                        and self._berg_dot_layer is not None
+                        and self._berg_slope_idx_dot >= 0):
+                    dot_x = upper_pt.x() + dx * 0.4
+                    dot_y = upper_pt.y() + dy * 0.4
+                    dfeat = QgsFeature(self._berg_dot_layer.fields())
+                    dfeat.setGeometry(QgsGeometry.fromPointXY(
+                        QgsPointXY(dot_x, dot_y)))
+                    dfeat.setAttribute(self._berg_slope_idx_dot, self._berg_slope_id)
+                    dfeat.setAttribute(self._berg_group_idx_dot, self.group_id)
+                    dot_features.append(dfeat)
+
+            dist += berg_dist
+            index += 1
+        return line_features, dot_features, connectors
+
+    def _create_bergshchirs(self, upper_layer, lower_layer, slope_id):
+        """Create bergshchir hachure lines along the slope pair.
+
+        Samples equidistant points along the upper line at berg_dist intervals
+        (long at even positions starting with long at the line start, short at
+        odd positions). Each hachure connects the upper sample point to the
+        corresponding lower sample point (fraction t scaled by
+        bottom_length/top_length).         Long hachure = 90% of segment length,
+        short = 30%. For reinforced slopes a black dot (0.2 mm) is placed at
+        40% of each *short* segment.
+
+        If the full connector segments between paired equidistant points cross
+        each other, the lower line is reversed and sampling retried.
+        """
+        project = QgsProject.instance()
+        config = _SLOPE_CONFIG.get(self.group_id)
+        if not config:
+            return
+
+        berg_dist, berg_dist_mm = self._berg_dist_map_units(project)
+        if berg_dist <= 0:
+            _debug(f'_create_bergshchirs: invalid berg_dist {berg_dist}')
+            return
+
+        line_layer, dot_layer = self._get_or_create_bergshchir_layer(
+            config, project)
+        if line_layer is None:
+            _debug('_create_bergshchirs: failed to create bergshchir layer')
+            return
+
+        self._berg_line_layer = line_layer
+        self._berg_dot_layer = dot_layer
+        self._berg_slope_id = slope_id
+        self._berg_slope_idx_line = line_layer.fields().indexOf('slope_id')
+        self._berg_group_idx_line = line_layer.fields().indexOf('group_id')
+        self._berg_slope_idx_dot = dot_layer.fields().indexOf(
+            'slope_id') if dot_layer is not None else -1
+        self._berg_group_idx_dot = dot_layer.fields().indexOf(
+            'group_id') if dot_layer is not None else -1
+
+        upper_feat = None
+        for f in upper_layer.getFeatures():
+            if f['slope_id'] == slope_id:
+                upper_feat = f
+                break
+        if upper_feat is None:
+            _debug(f'_create_bergshchirs: upper feature not found for {slope_id}')
+            return
+
+        lower_feat = None
+        for f in lower_layer.getFeatures():
+            if f['slope_id'] == slope_id:
+                lower_feat = f
+                break
+        if lower_feat is None:
+            _debug(f'_create_bergshchirs: lower feature not found for {slope_id}')
+            return
+
+        upper_geom = upper_feat.geometry()
+        lower_geom = lower_feat.geometry()
+        top_length = upper_geom.length()
+        bottom_length = lower_geom.length()
+        if top_length <= 0 or bottom_length <= 0:
+            _debug('_create_bergshchirs: degenerate line length')
+            return
+
+        line_features, dot_features, connectors = self._build_berg_samples(
+            upper_geom, lower_geom, berg_dist, top_length, bottom_length)
+
+        if self._connectors_intersect(connectors):
+            # Reverse the lower line order and retry sampling
+            lower_pts = list(reversed(lower_geom.asPolyline()))
+            lower_geom = QgsGeometry.fromPolylineXY(lower_pts)
+            bottom_length = lower_geom.length()
+            line_features, dot_features, connectors = self._build_berg_samples(
+                upper_geom, lower_geom, berg_dist, top_length, bottom_length)
+            _debug('_create_bergshchirs: connectors crossed — lower line reversed')
+
+        line_layer.startEditing()
+        ok = line_layer.dataProvider().addFeatures(line_features)
+        line_layer.commitChanges()
+        _debug(f'_create_bergshchirs: added {len(line_features)} hachures, ok={ok}')
+
+        if dot_layer is not None and dot_features:
+            dot_layer.startEditing()
+            dok = dot_layer.dataProvider().addFeatures(dot_features)
+            dot_layer.commitChanges()
+            _debug(f'_create_bergshchirs: added {len(dot_features)} dots, ok={dok}')
 
     def _build_bounding_polygon(self, upper_layer, lower_layer, slope_id):
         """Build bounding polygon for the completed slope pair (upper + lower).
@@ -2123,8 +2435,10 @@ class _SlopeDigitizer:
         upper_pts = upper_geom.asPolyline()
         lower_pts = lower_geom.asPolyline()
         _debug(f'_build_bounding_polygon: upper_pts count={len(upper_pts)}, lower_pts count={len(lower_pts)}')
-        _debug(f'_build_bounding_polygon: upper_pts={upper_pts[:3]}...' if len(upper_pts) > 3 else f'_build_bounding_polygon: upper_pts={upper_pts}')
-        _debug(f'_build_bounding_polygon: lower_pts={lower_pts[:3]}...' if len(lower_pts) > 3 else f'_build_bounding_polygon: lower_pts={lower_pts}')
+        # _debug(f'_build_bounding_polygon: upper_pts={upper_pts[:3]}...' if len(upper_pts) > 3 else f'_build_bounding_polygon: upper_pts={upper_pts}')
+        # _debug(f'_build_bounding_polygon: lower_pts={lower_pts[:3]}...' if len(lower_pts) > 3 else f'_build_bounding_polygon: lower_pts={lower_pts}')
+        _debug(f'_build_bounding_polygon: upper_pts={upper_pts}')
+        _debug(f'_build_bounding_polygon: lower_pts={lower_pts}')
 
         if len(upper_pts) < 2 or len(lower_pts) < 2:
             QMessageBox.warning(
