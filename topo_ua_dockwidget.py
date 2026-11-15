@@ -1963,8 +1963,8 @@ class _SlopeDigitizer:
             _debug('Обидві лінії укосу збережено.')
             # Build bounding polygon for the completed slope pair
             if upper_layer is not None and lower_layer is not None:
-                _debug('_commit_lower: calling _build_bounding_polygon')
-                self._build_bounding_polygon(upper_layer, lower_layer, slope_id)
+                # _debug('_commit_lower: calling _build_bounding_polygon')
+                # self._build_bounding_polygon(upper_layer, lower_layer, slope_id)
                 self._create_bergshchirs(upper_layer, lower_layer, slope_id)
             else:
                 _debug('_commit_lower: upper_layer or lower_layer is None, skipping bbox')
