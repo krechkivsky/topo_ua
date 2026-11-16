@@ -56,6 +56,8 @@ class TopoUaLayerManager:
 
         project = QgsProject.instance()
         project.projectSaved.connect(self._sync_project_layers)
+        project.projectSaved.connect(self._embed_all_svg_markers)
+        project.readProject.connect(self._embed_all_svg_markers)
         project.layerWasAdded.connect(self._layer_was_added)
         project.layersWillBeRemoved.connect(self._on_layers_removed)
         project.cleared.connect(self._on_project_cleared)
@@ -73,6 +75,14 @@ class TopoUaLayerManager:
         project = QgsProject.instance()
         try:
             project.projectSaved.disconnect(self._sync_project_layers)
+        except (TypeError, RuntimeError):
+            pass
+        try:
+            project.projectSaved.disconnect(self._embed_all_svg_markers)
+        except (TypeError, RuntimeError):
+            pass
+        try:
+            project.readProject.disconnect(self._embed_all_svg_markers)
         except (TypeError, RuntimeError):
             pass
         try:
@@ -492,6 +502,19 @@ class TopoUaLayerManager:
                 sym_layer.setSvgFile(f'embedded://{svg_name}')
             except Exception:
                 pass
+
+    def _embed_all_svg_markers(self):
+        """Вбудувати всі SVG-маркери з усіх шарів проєкту для переносимості
+        на інші комп'ютери без встановленого topo_ua."""
+        if not self._is_active:
+            return
+        project = QgsProject.instance()
+        for layer in project.mapLayers().values():
+            if isinstance(layer, QgsVectorLayer) and layer.isValid():
+                try:
+                    TopoUaLayerManager._embed_svg_markers(layer)
+                except Exception:
+                    pass
 
     def _connect_layer(self, layer):
         if not self._is_active or layer is None:
