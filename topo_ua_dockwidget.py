@@ -588,6 +588,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         if existing is not None:
             _debug(f'_create_layer_for_group: existing layer found id={existing.id()}')
             self._select_layer_in_tree(existing)
+            self._enter_editing_mode(existing)
             return existing
 
         # Отримати зафіксований масштаб для пошуку шаблону (без запиту користувачу)
@@ -610,6 +611,9 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
                 section_number, page_number, group_id)
             if layer is None:
                 self._offer_developer_mode(normative_id)
+            else:
+                self._select_layer_in_tree(layer)
+                self._enter_editing_mode(layer)
             return layer
 
         # Шаблону немає у бібліотеці
@@ -794,6 +798,27 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             return
         self._iface.setActiveLayer(layer)
 
+    def _enter_editing_mode(self, layer):
+        """Switch layer to editing mode and activate the Add Feature tool
+        (equivalent to Ctrl+,) so the user can immediately digitize."""
+        if layer is None or not layer.isValid():
+            return
+        try:
+            self._iface.setActiveLayer(layer)
+            layer.startEditing()
+            add_feature_action = getattr(
+                self._iface, 'actionAddFeature', None)
+            if callable(add_feature_action):
+                action = add_feature_action()
+                if action is not None:
+                    self._slope_internal_activation = True
+                    try:
+                        action.trigger()
+                    finally:
+                        self._slope_internal_activation = False
+        except Exception as error:
+            _debug(f'_enter_editing_mode: {error}')
+
     def _dev_create_layer(
             self, section_number, page_number, group_id, normative_id):
         project = QgsProject.instance()
@@ -927,8 +952,12 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         if template is None:
             return None
         # Створити таблиці і шар на основі створеного шаблону
-        return self._layer_manager.create_for_group(
+        layer = self._layer_manager.create_for_group(
             section_number, page_number, group_id, geometry=geometry)
+        if layer is not None:
+            self._select_layer_in_tree(layer)
+            self._enter_editing_mode(layer)
+        return layer
 
     def _ask_geometry_type(self):
         """Діалог з кнопками для вибору типу геометрії шару."""
