@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="2.2mm"
+   height="3.7mm"
+   viewBox="0 0 2.2 3.7"
+   version="1.1"
+   id="svg1"
+   inkscape:version="1.4.3 (0d15f75, 2025-12-25)"
+   sodipodi:docname="Дерево дрібнолисте.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="mm"
+     inkscape:zoom="31.167917"
+     inkscape:cx="6.9141612"
+     inkscape:cy="6.2083072"
+     inkscape:window-width="1280"
+     inkscape:window-height="777"
+     inkscape:window-x="-8"
+     inkscape:window-y="-8"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="layer1" />
+  <defs
+     id="defs1" />
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1">
+    <path
+       d="m 1.5567231,3.6208134 -0.510744,-0.00857 0.00831,-0.831932 m 0.040569,0.072958 C 1.760966,2.3429073 2.0922043,1.259684 2.0922043,1.259684 V 0.36907935 c 0,-0.31933458 -0.4040698,-0.27031709 -0.4040698,-0.27031709 H 0.54084319 c 0,0 -0.40406992,-0.04901751 -0.40406992,0.27031709 V 1.259684 c 0,0 0.2730521,1.1003708 0.93915783,1.6107295"
+       style="fill:none;stroke:#231f20;stroke-width:0.160045;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1"
+       id="path1"
+       sodipodi:nodetypes="cccccsccscc" />
+  </g>
+</svg>

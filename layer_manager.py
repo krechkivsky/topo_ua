@@ -92,7 +92,7 @@ class TopoUaLayerManager:
         self._syncing_layers.clear()
         self._pending_sync_layers.clear()
 
-    def create_for_group(self, section_number, page_number, group_id):
+    def create_for_group(self, section_number, page_number, group_id, geometry=None):
         _debug(f'create_for_group: section={section_number} page={page_number} group={group_id}')
         project = QgsProject.instance()
         project_path = Path(project.fileName())
@@ -120,7 +120,8 @@ class TopoUaLayerManager:
                     '«Режим розробника бібліотеки» на вкладці «Налаштування».')
                 return None
             template = self._create_template_from_layer(
-                project, page_directory, group_id, scale, normative_id)
+                project, page_directory, group_id, scale, normative_id,
+                geometry=geometry)
             if template is None:
                 return None
             qml_path, spec_path = template
@@ -150,6 +151,8 @@ class TopoUaLayerManager:
         if not self._load_style(layer, qml_path):
             self._error(f'Не вдалося застосувати стиль {qml_path.name}.')
             return None
+        # Відновити правильну назву шару (loadNamedStyle може оновити ім'я з QML)
+        layer.setName(specification['name'])
 
         error = self._write_layer(layer, gpkg_path, specification['name'])
         if error:
@@ -165,6 +168,8 @@ class TopoUaLayerManager:
         if not self._load_style(stored_layer, qml_path):
             self._error(f'Не вдалося відновити стиль {qml_path.name}.')
             return None
+        # Відновити правильну назву шару після завантаження стилю з QML
+        stored_layer.setName(specification['name'])
         self._embed_svg_markers(stored_layer)
         stored_layer.setCustomProperty('topo_ua/normative_id', normative_id)
         stored_layer.setCustomProperty('topo_ua/scale_variant', scale)
@@ -191,28 +196,22 @@ class TopoUaLayerManager:
             self, project, page_number, group_id, scale, normative_id,
             source_layer=None, new_name=None, geometry=None):
         if source_layer is None:
-            vector_layers = [
-                layer for layer in project.mapLayers().values()
-                if isinstance(layer, QgsVectorLayer) and layer.isValid()
-                and (geometry is None or
-                     QgsWkbTypes.geometryType(layer.wkbType()) ==
-                     QgsWkbTypes.geometryType(geometry))
-            ]
-            if not vector_layers:
+            if geometry is None:
                 self._error(
-                    f'Для {normative_id} відсутній шаблон QML/JSON і немає '
-                    f'векторних шарів геометрії '
-                    f'{QgsWkbTypes.displayString(geometry)} '
-                    f'у поточному проєкті.')
+                    f'Для {normative_id} не вдалося визначити геометрію шару. '
+                    f'Перевірте налаштування проєкту.')
                 return None
-
-            layer_names = [layer.name() for layer in vector_layers]
-            selected_name, accepted = QInputDialog.getItem(
-                None, 'Шар-шаблон', 'Виберіть шар-шаблон:',
-                layer_names, 0, False)
-            if not accepted:
+            # Створити порожній шар обраної геометрії (без додаткового діалогу)
+            geom_type_str = QgsWkbTypes.displayString(geometry)
+            source_layer = QgsVectorLayer(
+                f'{geom_type_str}?crs={project.crs().authid()}',
+                'Новий шаблон', 'memory')
+            if not source_layer.isValid():
+                self._error(
+                    f'Для {normative_id} відсутній шаблон QML/JSON і не вдалося '
+                    f'створити порожній шар геометрії '
+                    f'{geom_type_str}.')
                 return None
-            source_layer = vector_layers[layer_names.index(selected_name)]
         if new_name is None:
             new_name, accepted = QInputDialog.getText(
                 None, 'Назва нового шару', 'Введіть назву нового шару:',

@@ -815,19 +815,75 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             and QgsWkbTypes.geometryType(layer.wkbType()) == target_type
         ]
         source_layer = None
+        standard_selected = None
+
+        # Ім'я стандартного шару для обраної геометрії
+        if geometry == QgsWkbTypes.Point:
+            standard_name = 'Стандартний точковий шар'
+        elif geometry == QgsWkbTypes.LineString:
+            standard_name = 'Стандартний лінійний шар'
+        elif geometry == QgsWkbTypes.Polygon:
+            standard_name = 'Стандартний площинний шар'
+        else:
+            standard_name = None
+
+        # Формуємо список варіантів: існуючі шари ідентичної геометрії +
+        # один стандартний шар відповідної геометрії
+        items = []
         if vector_layers:
-            # Сортувати за датою створення (спадання — останні першими)
             vector_layers.sort(
                 key=lambda l: self._layer_mtime(l), reverse=True)
-            layer_names = [layer.name() for layer in vector_layers]
+            items = [layer.name() for layer in vector_layers]
+        if standard_name is not None:
+            items.append(standard_name)
+
+        if items:
             selected_name, accepted = QInputDialog.getItem(
                 None, 'Шар-зразок',
                 'Виберіть шар-зразок для створення шаблону:',
-                layer_names, 0, False)
+                items, 0, False)
             if accepted:
-                source_layer = next(
-                    layer for layer in vector_layers
-                    if layer.name() == selected_name)
+                if standard_name is not None and selected_name == standard_name:
+                    standard_selected = standard_name
+                else:
+                    source_layer = next(
+                        layer for layer in vector_layers
+                        if layer.name() == selected_name)
+
+        # Якщо вибрано стандартний шар — створити порожній шар з стандартною символікою
+        if standard_selected is not None:
+            geom_type_str = QgsWkbTypes.displayString(geometry)
+            source_layer = QgsVectorLayer(
+                f'{geom_type_str}?crs={project.crs().authid()}',
+                standard_selected, 'memory')
+            if source_layer.isValid():
+                renderer = source_layer.renderer()
+                if renderer is not None:
+                    if geometry == QgsWkbTypes.Point:
+                        symbol = QgsMarkerSymbol.createSimple({
+                            'name': 'circle',
+                            'color': '0,0,0',
+                            'size': '0.2',
+                        })
+                        renderer.setSymbol(symbol)
+                    elif geometry == QgsWkbTypes.LineString:
+                        symbol = QgsLineSymbol.createSimple({
+                            'color': '0,0,0',
+                            'width': '0.2',
+                            'line_style': 'solid',
+                        })
+                        renderer.setSymbol(symbol)
+                    elif geometry == QgsWkbTypes.Polygon:
+                        symbol = QgsFillSymbol.createSimple({
+                            'color': '255,255,255,0',
+                            'outline_color': '0,0,0',
+                            'outline_width': '0.2',
+                            'outline_style': 'solid',
+                        })
+                        renderer.setSymbol(symbol)
+                source_layer.triggerRepaint()
+            else:
+                source_layer = None
 
         # Якщо шаблону немає — створити порожній шар обраної геометрії
         if source_layer is None:
@@ -872,7 +928,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             return None
         # Створити таблиці і шар на основі створеного шаблону
         return self._layer_manager.create_for_group(
-            section_number, page_number, group_id)
+            section_number, page_number, group_id, geometry=geometry)
 
     def _ask_geometry_type(self):
         """Діалог з кнопками для вибору типу геометрії шару."""
