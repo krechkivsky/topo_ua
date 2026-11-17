@@ -1,0 +1,18 @@
+{
+  "name": "334.2 Лісовий деревостій хвойний",
+  "geometry": "Point",
+  "fields": [
+    {
+      "name": "Назва пункту",
+      "type": "string"
+    },
+    {
+      "name": "Чисельник",
+      "type": "string"
+    },
+    {
+      "name": "Знаменник",
+      "type": "string"
+    }
+  ]
+}
