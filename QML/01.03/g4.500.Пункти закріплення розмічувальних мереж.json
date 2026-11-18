@@ -3,15 +3,15 @@
   "geometry": "Point",
   "fields": [
     {
-      "name": "Назва пункту",
+      "name": "Номер пункту",
       "type": "string"
     },
     {
-      "name": "Чисельник",
+      "name": "Позначка центру",
       "type": "string"
     },
     {
-      "name": "Знаменник",
+      "name": "Позначка землі",
       "type": "string"
     }
   ]
