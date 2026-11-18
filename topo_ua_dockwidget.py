@@ -7,6 +7,7 @@ from xml.etree import ElementTree
 from qgis.core import (
     Qgis,
     QgsFeature,
+    QgsFeatureRequest,
     QgsField,
     QgsFillSymbol,
     QgsGeometry,
@@ -351,6 +352,8 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
 
         # Поточний об'єкт _SlopeDigitizer (двайтапове оцифрування укосу)
         self._slope_digitizer = None
+        self._slope_delete_guard = False
+        self._slope_delete_connections = {}
 
         # Захист від рекурсивного виклику mapToolSet
         self._map_tool_set_guard = False
@@ -366,6 +369,10 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
 
         # Відновлення збереженої секції та сторінки з проєкту
         project = QgsProject.instance()
+        project.layersAdded.connect(self._connect_slope_deletion_layers)
+        project.readProject.connect(self._on_slope_project_read)
+        for slope_layer in project.mapLayers().values():
+            self._connect_slope_deletion_layer(slope_layer)
         saved_section, _ = project.readEntry('topo_ua', 'active_section', '')
         saved_page, _ = project.readEntry('topo_ua', 'active_page_index', '0')
         try:
@@ -475,6 +482,96 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._restore_slope_flags()
 
         self.show_section(self._startup_section)
+
+    def _connect_slope_deletion_layers(self, layers):
+        for layer in layers:
+            self._connect_slope_deletion_layer(layer)
+
+    def _on_slope_project_read(self):
+        self._slope_delete_connections.clear()
+        for layer in QgsProject.instance().mapLayers().values():
+            self._connect_slope_deletion_layer(layer)
+
+    def _connect_slope_deletion_layer(self, layer):
+        if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
+            return
+        tagged = (
+            layer.customProperty('topo_ua/slope_layer') == 'true'
+            or layer.customProperty('topo_ua/bergshchir') in ('true', 'dot'))
+        if not tagged or layer.id() in self._slope_delete_connections:
+            return
+        slot = lambda fid, layer_id=layer.id(): self._on_slope_feature_deleted(
+            layer_id, fid)
+        layer.featureDeleted.connect(slot)
+        self._slope_delete_connections[layer.id()] = (layer, slot)
+
+    def _on_slope_feature_deleted(self, layer_id, fid):
+        if self._slope_delete_guard:
+            return
+        project = QgsProject.instance()
+        layer = project.mapLayer(layer_id)
+        if layer is None or not layer.isValid():
+            return
+        group_id = _SLOPE_LAYER_TO_GROUP.get(layer.name())
+        if (group_id is None
+                or layer.customProperty('topo_ua/slope_layer') != 'true'):
+            return
+        slope_idx = layer.fields().indexOf('slope_id')
+        if slope_idx < 0:
+            return
+
+        # featureDeleted is emitted after the edit-buffer deletion. Read the
+        # persisted feature directly so its slope_id is still available.
+        request = QgsFeatureRequest()
+        request.setFilterFid(fid)
+        feature = next(layer.dataProvider().getFeatures(request), None)
+        if feature is None:
+            return
+        slope_id = feature[slope_idx]
+        if slope_id is None or not str(slope_id).strip():
+            return
+
+        config = _SLOPE_CONFIG[group_id]
+        paired_name = (
+            config['lower_name'] if layer.name() == config['upper_name']
+            else config['upper_name'])
+        self._slope_delete_guard = True
+        try:
+            for candidate in project.mapLayers().values():
+                if not isinstance(candidate, QgsVectorLayer) or not candidate.isValid():
+                    continue
+                is_pair = (
+                    candidate.name() == paired_name
+                    and candidate.customProperty('topo_ua/slope_layer') == 'true')
+                is_berg = candidate.customProperty(
+                    'topo_ua/bergshchir') in ('true', 'dot')
+                if is_pair or is_berg:
+                    self._delete_slope_id_from_layer(candidate, slope_id)
+        finally:
+            self._slope_delete_guard = False
+
+    @staticmethod
+    def _delete_slope_id_from_layer(layer, slope_id):
+        idx = layer.fields().indexOf('slope_id')
+        if idx < 0:
+            return
+        fids = [feature.id() for feature in layer.getFeatures()
+                if feature[idx] is not None
+                and str(feature[idx]) == str(slope_id)]
+        if not fids:
+            return
+        if not layer.isEditable() and not layer.startEditing():
+            _debug(f'Каскадне видалення: не вдалося редагувати {layer.name()}')
+            return
+        layer.beginEditCommand('Каскадне видалення укосу')
+        try:
+            if not layer.deleteFeatures(fids):
+                layer.destroyEditCommand()
+                return
+            layer.endEditCommand()
+        except Exception:
+            layer.destroyEditCommand()
+            raise
 
     @staticmethod
     def _svg_paths_for_section(section_number):
@@ -1681,8 +1778,6 @@ class _SlopeDigitizer:
         if not self.upper_layer or not self.lower_layer:
             return False
 
-        self._connect_deletion_signals()
-
         # Notify user about selected slope type and need to trace upper line
         slope_type = (
             'неукріплений' if self.group_id == 'g9' else 'укріплений')
@@ -2085,97 +2180,86 @@ class _SlopeDigitizer:
         return 'неукріплений' if group_id == 'g9' else 'укріплений'
 
     def _berg_layer_name(self, kind):
-        slope_type = self._slope_type_label(self.group_id)
+        prefix = '330' if self.group_id == 'g9' else '331'
+        slope_type = 'неукріплені' if self.group_id == 'g9' else 'укріплені'
         if kind == 'line':
-            return f'Бергштрихи укосу {slope_type}'
-        return f'Точки укосу {slope_type}'
+            return f'{prefix}.б).бергштрихи Укоси {slope_type}'
+        return f'{prefix}.б).точки бергштрихів Укоси {slope_type}'
 
     def _get_or_create_bergshchir_layer(self, config, project):
-        """Get existing bergshchir line layer (and dot layer for reinforced)
-        or create new memory layers."""
+        """Get or create persistent GeoPackage layers for hachures and dots."""
+        if not project.fileName():
+            self.dockwidget._layer_manager._error(
+                'Збережіть проєкт перед створенням постійного шару бергштрихів.')
+            return None, None
         line_name = self._berg_layer_name('line')
         dot_name = self._berg_layer_name('dot')
         is_reinforced = self.group_id == 'g10'
-
-        line_layer = None
-        dot_layer = None
-        for layer in project.mapLayers().values():
-            if not (isinstance(layer, QgsVectorLayer) and layer.isValid()):
-                continue
-            prop = layer.customProperty('topo_ua/bergshchir')
-            if layer.name() == line_name and prop == 'true':
-                line_layer = layer
-            if is_reinforced and layer.name() == dot_name and prop == 'dot':
-                dot_layer = layer
-
-        if line_layer is not None and (not is_reinforced or dot_layer is not None):
-            self._ensure_berg_id_field(line_layer)
-            if is_reinforced:
-                self._ensure_berg_id_field(dot_layer)
-            return line_layer, dot_layer
-
-        # Create line layer
-        specification = {
-            'name': line_name,
-            'geometry': 'LineString',
-            'fields': [
-                {'name': 'slope_id', 'type': 'string'},
-                {'name': 'group_id', 'type': 'string'},
-            ],
-        }
-        line_layer = self.dockwidget._layer_manager._create_memory_layer(
-            specification, project.crs(), f'bergshchir_{self.group_id}')
-        if line_layer is None:
-            return None, None
-        line_layer.updateFields()
-        line_layer.setCustomProperty('topo_ua/bergshchir', 'true')
-        line_layer.setCustomProperty('topo_ua/gpkg_path',
-                                     str(Path(project.fileName()).with_suffix('.gpkg')))
-
-        symbol = QgsLineSymbol.createSimple({
-            'color': '0,0,0',
-            'width': str(LINE_WIDTH_MM),
-            'line_style': 'solid',
-        })
-        line_layer.renderer().setSymbol(symbol)
-        line_layer.triggerRepaint()
-
+        gpkg_path = Path(project.fileName()).with_suffix('.gpkg')
+        line_layer = self._find_or_create_persistent_berg_layer(
+            line_name, 'LineString', 'true', gpkg_path)
         dot_layer = None
         if is_reinforced:
-            dot_spec = {
-                'name': dot_name,
-                'geometry': 'Point',
+            dot_layer = self._find_or_create_persistent_berg_layer(
+                dot_name, 'Point', 'dot', gpkg_path)
+        if line_layer is not None:
+            self._ensure_berg_id_field(line_layer)
+        if dot_layer is not None:
+            self._ensure_berg_id_field(dot_layer)
+        return line_layer, dot_layer
+
+    def _find_or_create_persistent_berg_layer(
+            self, name, geometry, kind, gpkg_path):
+        project = QgsProject.instance()
+        for layer in project.mapLayers().values():
+            if (isinstance(layer, QgsVectorLayer) and layer.isValid()
+                    and layer.name() == name
+                    and layer.customProperty('topo_ua/bergshchir') == kind):
+                return layer
+
+        manager = self.dockwidget._layer_manager
+        if manager._table_exists(gpkg_path, name):
+            layer = QgsVectorLayer(
+                f'{gpkg_path}|layername={name}', name, 'ogr')
+        else:
+            specification = {
+                'name': name,
+                'geometry': geometry,
                 'fields': [
                     {'name': 'slope_id', 'type': 'string'},
                     {'name': 'group_id', 'type': 'string'},
                 ],
             }
-            dot_layer = self.dockwidget._layer_manager._create_memory_layer(
-                dot_spec, project.crs(), f'berg_dot_{self.group_id}')
-            if dot_layer is not None:
-                dot_layer.updateFields()
-                dot_layer.setCustomProperty('topo_ua/bergshchir', 'dot')
-                dot_layer.setCustomProperty(
-                    'topo_ua/gpkg_path',
-                    str(Path(project.fileName()).with_suffix('.gpkg')))
-                dot_symbol = QgsMarkerSymbol.createSimple({
-                    'color': '0,0,0',
-                    'size': str(DOT_DIAMETER_MM),
-                    'name': 'circle',
-                })
-                dot_layer.renderer().setSymbol(dot_symbol)
-                dot_layer.triggerRepaint()
+            memory_layer = manager._create_memory_layer(
+                specification, project.crs(), f'berg_{self.group_id}_{kind}')
+            if memory_layer is None:
+                return None
+            error = manager._write_layer(memory_layer, gpkg_path, name)
+            if error:
+                manager._error(f'Не вдалося зберегти шар {name}: {error}')
+                return None
+            layer = QgsVectorLayer(
+                f'{gpkg_path}|layername={name}', name, 'ogr')
+        if not layer.isValid():
+            manager._error(f'Постійний шар бергштрихів недоступний: {name}')
+            return None
 
-        project.addMapLayer(line_layer)
-        self.dockwidget._layer_manager._connect_layer(line_layer)
-        if dot_layer is not None:
-            project.addMapLayer(dot_layer)
-            self.dockwidget._layer_manager._connect_layer(dot_layer)
-
-        self._ensure_berg_id_field(line_layer)
-        if dot_layer is not None:
-            self._ensure_berg_id_field(dot_layer)
-        return line_layer, dot_layer
+        layer.setCustomProperty('topo_ua/bergshchir', kind)
+        layer.setCustomProperty('topo_ua/gpkg_path', str(gpkg_path))
+        if geometry == 'LineString':
+            layer.renderer().setSymbol(QgsLineSymbol.createSimple({
+                'color': '0,0,0', 'width': str(LINE_WIDTH_MM),
+                'line_style': 'solid',
+            }))
+        else:
+            layer.renderer().setSymbol(QgsMarkerSymbol.createSimple({
+                'color': '0,0,0', 'size': str(DOT_DIAMETER_MM),
+                'name': 'circle',
+            }))
+        layer.triggerRepaint()
+        project.addMapLayer(layer)
+        manager._connect_layer(layer)
+        return layer
 
     def _ensure_berg_id_field(self, layer):
         if layer.fields().indexOf('slope_id') < 0:
@@ -2207,60 +2291,6 @@ class _SlopeDigitizer:
             return int(legacy)
         return None
 
-    def _create_bergshchirs(self, upper_layer, lower_layer, slope_id):
-        """Create bergshchir hachure lines along the slope pair.
-
-        Samples equidistant points along the upper line at berg_dist intervals
-        (long at even positions starting with long at the line start, short at
-        odd positions). Each hachure connects the upper sample point to the
-        corresponding lower sample point (fraction t scaled by
-        bottom_length/top_length). Long hachure = 90% of segment length,
-        short = 30%. For reinforced slopes a black dot (0.2 mm) is placed at
-        40% of each segment.
-        """
-        project = QgsProject.instance()
-        config = _SLOPE_CONFIG.get(self.group_id)
-        if not config:
-            return
-
-        berg_dist, berg_dist_mm = self._berg_dist_map_units(project)
-        if berg_dist <= 0:
-            _debug(f'_create_bergshchirs: invalid berg_dist {berg_dist}')
-            return
-
-        line_layer, dot_layer = self._get_or_create_bergshchir_layer(
-            config, project)
-        if line_layer is None:
-            _debug('_create_bergshchirs: failed to create bergshchir layer')
-            return
-
-        upper_feat = None
-        for f in upper_layer.getFeatures():
-            if f['slope_id'] == slope_id:
-                upper_feat = f
-                break
-        if upper_feat is None:
-            _debug(f'_create_bergshchirs: upper feature not found for {slope_id}')
-            return
-
-        lower_feat = None
-        for f in lower_layer.getFeatures():
-            if f['slope_id'] == slope_id:
-                lower_feat = f
-                break
-        if lower_feat is None:
-            _debug(f'_create_bergshchirs: lower feature not found for {slope_id}')
-            return
-
-        upper_geom = upper_feat.geometry()
-        lower_geom = lower_feat.geometry()
-        top_length = upper_geom.length()
-        bottom_length = lower_geom.length()
-        if top_length <= 0 or bottom_length <= 0:
-            _debug('_create_bergshchirs: degenerate line length')
-            return
-
-    @staticmethod
     @staticmethod
     def _orient(a, b, c):
         """Orientation sign of triplet (a,b,c): >0 left turn, <0 right turn, 0 collinear."""
@@ -2422,16 +2452,41 @@ class _SlopeDigitizer:
                 upper_geom, lower_geom, berg_dist, top_length, bottom_length)
             _debug('_create_bergshchirs: connectors crossed — lower line reversed')
 
-        line_layer.startEditing()
-        ok = line_layer.dataProvider().addFeatures(line_features)
-        line_layer.commitChanges()
-        _debug(f'_create_bergshchirs: added {len(line_features)} hachures, ok={ok}')
+        if line_features:
+            if not line_layer.isEditable() and not line_layer.startEditing():
+                self.dockwidget._layer_manager._error(
+                    f'Не вдалося редагувати шар {line_layer.name()}.')
+                return
+            ok = line_layer.addFeatures(line_features)
+            committed = line_layer.commitChanges() if ok else False
+            commit_errors = line_layer.commitErrors() if not committed else []
+            _debug(f'_create_bergshchirs: added {len(line_features)} hachures, '
+                   f'add_ok={ok}, commit_ok={committed}, '
+                   f'commit_errors={commit_errors}')
+            if not ok or not committed:
+                details = '\n'.join(commit_errors)
+                self.dockwidget._layer_manager._error(
+                    f'Не вдалося зберегти бергштрихи у {line_layer.name()}.'
+                    + (f'\n{details}' if details else ''))
 
         if dot_layer is not None and dot_features:
-            dot_layer.startEditing()
-            dok = dot_layer.dataProvider().addFeatures(dot_features)
-            dot_layer.commitChanges()
-            _debug(f'_create_bergshchirs: added {len(dot_features)} dots, ok={dok}')
+            if not dot_layer.isEditable() and not dot_layer.startEditing():
+                self.dockwidget._layer_manager._error(
+                    f'Не вдалося редагувати шар {dot_layer.name()}.')
+                return
+            dok = dot_layer.addFeatures(dot_features)
+            dot_committed = dot_layer.commitChanges() if dok else False
+            dot_commit_errors = (
+                dot_layer.commitErrors() if not dot_committed else [])
+            _debug(f'_create_bergshchirs: added {len(dot_features)} dots, '
+                   f'add_ok={dok}, commit_ok={dot_committed}, '
+                   f'commit_errors={dot_commit_errors}')
+            if not dok or not dot_committed:
+                details = '\n'.join(dot_commit_errors)
+                self.dockwidget._layer_manager._error(
+                    f'Не вдалося зберегти точки бергштрихів у '
+                    f'{dot_layer.name()}.'
+                    + (f'\n{details}' if details else ''))
 
     def _build_bounding_polygon(self, upper_layer, lower_layer, slope_id):
         """Build bounding polygon for the completed slope pair (upper + lower).
