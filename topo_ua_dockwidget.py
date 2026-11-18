@@ -216,8 +216,14 @@ class _SvgGraphicsView(QtWidgets.QGraphicsView):
 
     def mouseMoveEvent(self, event):
         super().mouseMoveEvent(event)
+        scene_pos = self.mapToScene(event.position().toPoint())
+        cursor_shape = (
+            QtCore.Qt.CursorShape.PointingHandCursor
+            if self._group_record_at_scene_pos(scene_pos)
+            else QtCore.Qt.CursorShape.ArrowCursor)
+        self.viewport().setCursor(cursor_shape)
         if self.cursor_callback:
-            self.cursor_callback(self.mapToScene(event.position().toPoint()))
+            self.cursor_callback(scene_pos)
 
     def mouseReleaseEvent(self, event):
         super().mouseReleaseEvent(event)
