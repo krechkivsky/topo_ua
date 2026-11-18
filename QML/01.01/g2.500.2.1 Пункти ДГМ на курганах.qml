@@ -398,7 +398,7 @@
       </rule>
       <rule key="{9de1fa75-4ace-41ab-9ed2-efc58c37d734}">
         <settings calloutType="simple">
-          <text-style allowHtml="1" blendMode="0" capitalization="0" fieldName="&quot;Чисельник&quot; || '|' || '────' || '|' || &quot;Знаменник&quot;" fontFamily="Open Sans" fontItalic="1" fontKerning="1" fontLetterSpacing="0" fontSize="2" fontSizeMapUnitScale="3x:0,0,0,0,0,0" fontSizeUnit="MM" fontStrikeout="0" fontUnderline="0" fontWeight="400" fontWordSpacing="0" forcedBold="0" forcedItalic="0" isExpression="1" legendString="Aa" multilineHeight="0.5" multilineHeightUnit="Percentage" namedStyle="Italic" previewBkgrdColor="255,255,255,255,rgb:1,1,1,1" stretchFactor="100" tabStopDistance="80" tabStopDistanceMapUnitScale="3x:0,0,0,0,0,0" tabStopDistanceUnit="Point" textColor="50,50,50,255,rgb:0.1960784,0.1960784,0.1960784,1" textOpacity="1" textOrientation="horizontal" useSubstitutions="0">
+          <text-style allowHtml="1" blendMode="0" capitalization="0" fieldName=" &quot;Позначка центру&quot;  || '|' || '────' || '|' ||  &quot;Позначка землі&quot; " fontFamily="Open Sans" fontItalic="1" fontKerning="1" fontLetterSpacing="0" fontSize="2" fontSizeMapUnitScale="3x:0,0,0,0,0,0" fontSizeUnit="MM" fontStrikeout="0" fontUnderline="0" fontWeight="400" fontWordSpacing="0" forcedBold="0" forcedItalic="0" isExpression="1" legendString="Aa" multilineHeight="0.5" multilineHeightUnit="Percentage" namedStyle="Italic" previewBkgrdColor="255,255,255,255,rgb:1,1,1,1" stretchFactor="100" tabStopDistance="80" tabStopDistanceMapUnitScale="3x:0,0,0,0,0,0" tabStopDistanceUnit="Point" textColor="50,50,50,255,rgb:0.1960784,0.1960784,0.1960784,1" textOpacity="1" textOrientation="horizontal" useSubstitutions="0">
             <families/>
             <text-buffer bufferBlendMode="0" bufferColor="250,250,250,255,rgb:0.9803922,0.9803922,0.9803922,1" bufferDraw="0" bufferJoinStyle="128" bufferNoFill="1" bufferOpacity="1" bufferSize="1" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferSizeUnits="MM"/>
             <text-mask maskEnabled="0" maskJoinStyle="128" maskOpacity="1" maskSize="1.5" maskSize2="1.5" maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskSizeUnits="MM" maskType="0" maskedSymbolLayers=""/>
@@ -522,7 +522,7 @@
       </rule>
       <rule key="{c603ffba-bd19-4692-8901-b3beb35168ae}">
         <settings calloutType="simple">
-          <text-style allowHtml="0" blendMode="0" capitalization="0" fieldName="Висота" fontFamily="Open Sans" fontItalic="1" fontKerning="1" fontLetterSpacing="0" fontSize="2" fontSizeMapUnitScale="3x:0,0,0,0,0,0" fontSizeUnit="MM" fontStrikeout="0" fontUnderline="0" fontWeight="400" fontWordSpacing="0" forcedBold="0" forcedItalic="0" isExpression="0" legendString="Aa" multilineHeight="1" multilineHeightUnit="Percentage" namedStyle="Italic" previewBkgrdColor="255,255,255,255,rgb:1,1,1,1" stretchFactor="100" tabStopDistance="80" tabStopDistanceMapUnitScale="3x:0,0,0,0,0,0" tabStopDistanceUnit="Point" textColor="50,50,50,255,rgb:0.1960784,0.1960784,0.1960784,1" textOpacity="1" textOrientation="horizontal" useSubstitutions="0">
+          <text-style allowHtml="0" blendMode="0" capitalization="0" fieldName="Висота кургану" fontFamily="Open Sans" fontItalic="1" fontKerning="1" fontLetterSpacing="0" fontSize="2" fontSizeMapUnitScale="3x:0,0,0,0,0,0" fontSizeUnit="MM" fontStrikeout="0" fontUnderline="0" fontWeight="400" fontWordSpacing="0" forcedBold="0" forcedItalic="0" isExpression="0" legendString="Aa" multilineHeight="1" multilineHeightUnit="Percentage" namedStyle="Italic" previewBkgrdColor="255,255,255,255,rgb:1,1,1,1" stretchFactor="100" tabStopDistance="80" tabStopDistanceMapUnitScale="3x:0,0,0,0,0,0" tabStopDistanceUnit="Point" textColor="50,50,50,255,rgb:0.1960784,0.1960784,0.1960784,1" textOpacity="1" textOrientation="horizontal" useSubstitutions="0">
             <families/>
             <text-buffer bufferBlendMode="0" bufferColor="250,250,250,255,rgb:0.9803922,0.9803922,0.9803922,1" bufferDraw="0" bufferJoinStyle="128" bufferNoFill="1" bufferOpacity="1" bufferSize="1" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferSizeUnits="MM"/>
             <text-mask maskEnabled="0" maskJoinStyle="128" maskOpacity="1" maskSize="1.5" maskSize2="1.5" maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskSizeUnits="MM" maskType="0" maskedSymbolLayers=""/>
@@ -687,7 +687,7 @@
         </config>
       </editWidget>
     </field>
-    <field configurationFlags="0" name="Чисельник">
+    <field configurationFlags="0" name="Позначка центру">
       <editWidget type="TextEdit">
         <config>
           <Option type="Map">
@@ -697,7 +697,7 @@
         </config>
       </editWidget>
     </field>
-    <field configurationFlags="0" name="Знаменник">
+    <field configurationFlags="0" name="Позначка землі">
       <editWidget type="TextEdit">
         <config>
           <Option type="Map">
@@ -707,7 +707,7 @@
         </config>
       </editWidget>
     </field>
-    <field configurationFlags="0" name="Висота">
+    <field configurationFlags="0" name="Висота кургану">
       <editWidget type="TextEdit">
         <config>
           <Option type="Map">
@@ -721,37 +721,37 @@
   <aliases>
     <alias field="fid" index="0" name=""/>
     <alias field="Назва пункту" index="1" name=""/>
-    <alias field="Чисельник" index="2" name=""/>
-    <alias field="Знаменник" index="3" name=""/>
-    <alias field="Висота" index="4" name=""/>
+    <alias field="Позначка центру" index="2" name=""/>
+    <alias field="Позначка землі" index="3" name=""/>
+    <alias field="Висота кургану" index="4" name=""/>
   </aliases>
   <splitPolicies>
     <policy field="fid" policy="DefaultValue"/>
     <policy field="Назва пункту" policy="DefaultValue"/>
-    <policy field="Чисельник" policy="DefaultValue"/>
-    <policy field="Знаменник" policy="DefaultValue"/>
-    <policy field="Висота" policy="DefaultValue"/>
+    <policy field="Позначка центру" policy="DefaultValue"/>
+    <policy field="Позначка землі" policy="DefaultValue"/>
+    <policy field="Висота кургану" policy="DefaultValue"/>
   </splitPolicies>
   <defaults>
     <default applyOnUpdate="0" expression="" field="fid"/>
     <default applyOnUpdate="0" expression="" field="Назва пункту"/>
-    <default applyOnUpdate="0" expression="" field="Чисельник"/>
-    <default applyOnUpdate="0" expression="" field="Знаменник"/>
-    <default applyOnUpdate="0" expression="" field="Висота"/>
+    <default applyOnUpdate="0" expression="" field="Позначка центру"/>
+    <default applyOnUpdate="0" expression="" field="Позначка землі"/>
+    <default applyOnUpdate="0" expression="" field="Висота кургану"/>
   </defaults>
   <constraints>
     <constraint constraints="3" exp_strength="0" field="fid" notnull_strength="1" unique_strength="1"/>
     <constraint constraints="0" exp_strength="0" field="Назва пункту" notnull_strength="0" unique_strength="0"/>
-    <constraint constraints="0" exp_strength="0" field="Чисельник" notnull_strength="0" unique_strength="0"/>
-    <constraint constraints="0" exp_strength="0" field="Знаменник" notnull_strength="0" unique_strength="0"/>
-    <constraint constraints="0" exp_strength="0" field="Висота" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="Позначка центру" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="Позначка землі" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="Висота кургану" notnull_strength="0" unique_strength="0"/>
   </constraints>
   <constraintExpressions>
     <constraint desc="" exp="" field="fid"/>
     <constraint desc="" exp="" field="Назва пункту"/>
-    <constraint desc="" exp="" field="Чисельник"/>
-    <constraint desc="" exp="" field="Знаменник"/>
-    <constraint desc="" exp="" field="Висота"/>
+    <constraint desc="" exp="" field="Позначка центру"/>
+    <constraint desc="" exp="" field="Позначка землі"/>
+    <constraint desc="" exp="" field="Висота кургану"/>
   </constraintExpressions>
   <expressionfields/>
   <attributeactions>
@@ -760,10 +760,10 @@
   <attributetableconfig actionWidgetStyle="dropDown" sortExpression="" sortOrder="0">
     <columns>
       <column hidden="0" name="fid" type="field" width="-1"/>
-      <column hidden="0" name="Чисельник" type="field" width="-1"/>
-      <column hidden="0" name="Знаменник" type="field" width="-1"/>
       <column hidden="0" name="Назва пункту" type="field" width="-1"/>
-      <column hidden="0" name="Висота" type="field" width="-1"/>
+      <column hidden="0" name="Позначка центру" type="field" width="-1"/>
+      <column hidden="0" name="Позначка землі" type="field" width="-1"/>
+      <column hidden="0" name="Висота кургану" type="field" width="-1"/>
       <column hidden="1" type="actions" width="-1"/>
     </columns>
   </attributetableconfig>
@@ -793,7 +793,7 @@ def my_form_open(dialog, layer, feature):
     geom = feature.geometry()
     control = dialog.findChild(QWidget, "MyLineEdit")
 ]]></editforminitcode>
-  <featformsuppress>0</featformsuppress>
+  <featformsuppress>2</featformsuppress>
   <editorlayout>tablayout</editorlayout>
   <attributeEditorForm>
     <labelStyle labelColor="" overrideLabelColor="0" overrideLabelFont="0">
@@ -804,17 +804,17 @@ def my_form_open(dialog, layer, feature):
         <labelFont bold="0" description="Segoe UI,8.3,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0" italic="0" strikethrough="0" style="" underline="0"/>
       </labelStyle>
     </attributeEditorField>
-    <attributeEditorField horizontalStretch="0" index="2" name="Чисельник" showLabel="1" verticalStretch="0">
+    <attributeEditorField horizontalStretch="0" index="2" name="Позначка центру" showLabel="1" verticalStretch="0">
       <labelStyle labelColor="" overrideLabelColor="0" overrideLabelFont="0">
         <labelFont bold="0" description="Segoe UI,8.3,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0" italic="0" strikethrough="0" style="" underline="0"/>
       </labelStyle>
     </attributeEditorField>
-    <attributeEditorField horizontalStretch="0" index="3" name="Знаменник" showLabel="1" verticalStretch="0">
+    <attributeEditorField horizontalStretch="0" index="3" name="Позначка землі" showLabel="1" verticalStretch="0">
       <labelStyle labelColor="" overrideLabelColor="0" overrideLabelFont="0">
         <labelFont bold="0" description="Segoe UI,8.3,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0" italic="0" strikethrough="0" style="" underline="0"/>
       </labelStyle>
     </attributeEditorField>
-    <attributeEditorField horizontalStretch="0" index="4" name="Висота" showLabel="1" verticalStretch="0">
+    <attributeEditorField horizontalStretch="0" index="4" name="Висота кургану" showLabel="1" verticalStretch="0">
       <labelStyle labelColor="" overrideLabelColor="0" overrideLabelFont="0">
         <labelFont bold="0" description="Segoe UI,8.3,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0" italic="0" strikethrough="0" style="" underline="0"/>
       </labelStyle>
@@ -824,24 +824,33 @@ def my_form_open(dialog, layer, feature):
     <field editable="1" name="fid"/>
     <field editable="1" name="n"/>
     <field editable="1" name="Висота"/>
+    <field editable="1" name="Висота кургану"/>
     <field editable="1" name="Знаменник"/>
     <field editable="1" name="Назва пункту"/>
+    <field editable="1" name="Позначка землі"/>
+    <field editable="1" name="Позначка центру"/>
     <field editable="1" name="Чисельник"/>
   </editable>
   <labelOnTop>
     <field labelOnTop="0" name="fid"/>
     <field labelOnTop="0" name="n"/>
     <field labelOnTop="0" name="Висота"/>
+    <field labelOnTop="0" name="Висота кургану"/>
     <field labelOnTop="0" name="Знаменник"/>
     <field labelOnTop="0" name="Назва пункту"/>
+    <field labelOnTop="0" name="Позначка землі"/>
+    <field labelOnTop="0" name="Позначка центру"/>
     <field labelOnTop="0" name="Чисельник"/>
   </labelOnTop>
   <reuseLastValuePolicy>
     <field name="fid" reuseLastValuePolicy="NotAllowed"/>
     <field name="n" reuseLastValuePolicy="NotAllowed"/>
     <field name="Висота" reuseLastValuePolicy="AllowedDefaultOn"/>
+    <field name="Висота кургану" reuseLastValuePolicy="AllowedDefaultOn"/>
     <field name="Знаменник" reuseLastValuePolicy="AllowedDefaultOn"/>
     <field name="Назва пункту" reuseLastValuePolicy="AllowedDefaultOn"/>
+    <field name="Позначка землі" reuseLastValuePolicy="AllowedDefaultOn"/>
+    <field name="Позначка центру" reuseLastValuePolicy="AllowedDefaultOn"/>
     <field name="Чисельник" reuseLastValuePolicy="AllowedDefaultOn"/>
   </reuseLastValuePolicy>
   <dataDefinedFieldProperties/>
