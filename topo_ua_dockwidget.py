@@ -1631,6 +1631,7 @@ class _SlopeDigitizer:
         self.lower_layer = None
         self._step = None  # 'upper' or 'lower'
         self._feature_added = False
+        self._committing = False
         self._current_layer = None  # layer currently being edited
         self._deleted_signal_ids = []
         self.slope_id = None  # GUID for current operation
@@ -1989,25 +1990,24 @@ class _SlopeDigitizer:
         if idx >= 0:
             layer.changeAttributeValue(fid, idx, self.slope_id)
 
-        # commitChanges() emits editingStopped → _on_editing_stopped →
-        # _cleanup(), which clears self.slope_id, self.upper_layer, self.lower_layer.
-        # Save references before they are wiped.
         slope_id = self.slope_id
-        upper_layer = self.upper_layer
-        lower_layer = self.lower_layer
+        self._committing = True
+        try:
+            commit_ok = layer.commitChanges()
+        finally:
+            self._committing = False
 
-        if not layer.commitChanges():
+        if not commit_ok:
             QMessageBox.warning(
                 None, 'topo_ua',
                 'Не вдалося зберегти верхню лінію укосу.')
             self._cleanup()
             return
 
-        # Restore instance attributes cleared by _cleanup() during commitChanges()
+        # This was an internal step transition, so _on_editing_stopped must
+        # not clean up the digitizer or clear its active dockwidget reference.
         self.slope_id = slope_id
-        self.upper_layer = upper_layer
-        if self.lower_layer is None and lower_layer is not None:
-            self.lower_layer = lower_layer
+        self.dockwidget._slope_digitizer = self
 
         # Save GUID to the dockwidget flag for this slope type
         self._set_top_alone_guid(slope_id)
@@ -2028,13 +2028,7 @@ class _SlopeDigitizer:
 
     def _commit_lower(self, layer, fid):
         """Save lower feature with GUID from flag, then clear flag."""
-        # Save slope_id before commitChanges() — it will be cleared by
-        # _cleanup() triggered via editingStopped signal.
         slope_id = self.slope_id
-
-        # Save layer references before commitChanges() — commitChanges()
-        # triggers editingStopped → _cleanup() which clears self.upper_layer
-        # and self.lower_layer.
         upper_layer = self.upper_layer
         lower_layer = self.lower_layer
 
@@ -2042,7 +2036,11 @@ class _SlopeDigitizer:
         if idx >= 0:
             layer.changeAttributeValue(fid, idx, slope_id)
 
-        commit_ok = layer.commitChanges()
+        self._committing = True
+        try:
+            commit_ok = layer.commitChanges()
+        finally:
+            self._committing = False
         _debug(f'_commit_lower: commitChanges result={commit_ok}')
 
         if commit_ok:
@@ -2684,6 +2682,10 @@ class _SlopeDigitizer:
 
     def _on_editing_stopped(self):
         """Handle editing stopped (cancellation or completion)."""
+        if self._committing:
+            _debug(f'_SlopeDigitizer: ignored editingStopped during internal '
+                   f'commit (step={self._step})')
+            return
         layer = self._current_layer
         try:
             layer.editingStopped.disconnect(self._on_editing_stopped)
