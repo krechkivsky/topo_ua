@@ -2,6 +2,9 @@
 	"folders": [
 		{
 			"path": "."
+		},
+		{
+			"path": "G:/Work/topo_ua_docs"
 		}
 	],
 	"settings": {}
