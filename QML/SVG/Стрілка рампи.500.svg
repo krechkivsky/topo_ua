@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="5mm"
+   height="1mm"
+   viewBox="0 0 5 1"
+   version="1.1"
+   id="svg1"
+   inkscape:version="1.4.3 (0d15f75, 2025-12-25)"
+   sodipodi:docname="Стрілка рампи.500.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="mm"
+     inkscape:zoom="15.583958"
+     inkscape:cx="13.828322"
+     inkscape:cy="0.22458992"
+     inkscape:window-width="1280"
+     inkscape:window-height="777"
+     inkscape:window-x="-8"
+     inkscape:window-y="-8"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="layer1" />
+  <defs
+     id="defs1" />
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1">
+    <path
+       id="path3439"
+       d="m 0.24758518,0.39190086 3.33974712,0.028222 -0.006,0.041628 0.4589639,0.067381 -0.4430889,0.07232 0.00706,0.047272 -3.35668042,-0.028222 v -0.2286"
+       style="fill:#231f20;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.352778" />
+    <path
+       id="path3440"
+       d="m 3.613085,0.23632586 1.18745,0.17145 -0.015875,0.1143 v 7.055e-4 l 0.01905,0.1135945 -1.171575,0.193675 -0.027869,-0.1813278 -0.025038,-0.035745 -0.00107,-0.10551 0.00917,-0.087345 0.025753,-0.1837972 m 1.18745,0.17145 0.00318,0.2286 -0.01905,-0.1143 0.015875,-0.1143"
+       style="fill:#231f20;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.352778"
+       sodipodi:nodetypes="ccccccccccccccc" />
+  </g>
+</svg>

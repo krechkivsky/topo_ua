@@ -58,12 +58,14 @@ class TopoUaLayerManager:
         project.projectSaved.connect(self._sync_project_layers)
         project.projectSaved.connect(self._embed_all_svg_markers)
         project.readProject.connect(self._embed_all_svg_markers)
+        project.readProject.connect(self._connect_project_layers)
         project.layerWasAdded.connect(self._layer_was_added)
         project.layersWillBeRemoved.connect(self._on_layers_removed)
         project.cleared.connect(self._on_project_cleared)
 
         for layer in project.mapLayers().values():
-            if layer.customProperty('topo_ua/normative_id'):
+            if (layer.customProperty('topo_ua/normative_id')
+                    or self._layer_gpkg_path(layer, project) is not None):
                 self._connect_layer(layer)
 
     def unload(self):
@@ -86,6 +88,10 @@ class TopoUaLayerManager:
         except (TypeError, RuntimeError):
             pass
         try:
+            project.readProject.disconnect(self._connect_project_layers)
+        except (TypeError, RuntimeError):
+            pass
+        try:
             project.layerWasAdded.disconnect(self._layer_was_added)
         except (TypeError, RuntimeError):
             pass
@@ -101,6 +107,51 @@ class TopoUaLayerManager:
         self._connected_layers.clear()
         self._syncing_layers.clear()
         self._pending_sync_layers.clear()
+
+    @staticmethod
+    def _layer_gpkg_path(layer, project):
+        gpkg_value = layer.customProperty('topo_ua/gpkg_path')
+        if gpkg_value:
+            gpkg_path = Path(str(gpkg_value))
+            if gpkg_path.is_file():
+                return gpkg_path
+
+        if not project.fileName():
+            return None
+        gpkg_path = Path(project.fileName()).with_suffix('.gpkg')
+        if not gpkg_path.is_file():
+            return None
+
+        if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
+            return None
+        provider = layer.dataProvider()
+        if provider is None:
+            return None
+        source = str(provider.dataSourceUri())
+        source += '\n' + str(layer.source())
+        if str(gpkg_path).casefold() in source.casefold():
+            return gpkg_path
+        return None
+
+    @classmethod
+    def _checkpoint_gpkg(cls, gpkg_path):
+        if gpkg_path is None or not gpkg_path.is_file():
+            return
+        try:
+            with cls._connect_sqlite(gpkg_path) as connection:
+                result = connection.execute(
+                    'PRAGMA wal_checkpoint(TRUNCATE)').fetchone()
+                if result is not None and result[0] != 0:
+                    QgsMessageLog.logMessage(
+                        f'GeoPackage WAL не повністю синхронізовано з '
+                        f'{gpkg_path.name}: busy={result[0]}, '
+                        f'log={result[1]}, checkpointed={result[2]}',
+                        'topo_ua', Qgis.MessageLevel.Warning)
+        except sqlite3.Error as error:
+            QgsMessageLog.logMessage(
+                f'Не вдалося перенести WAL у GeoPackage {gpkg_path.name}: '
+                f'{error}',
+                'topo_ua', Qgis.MessageLevel.Warning)
 
     def create_for_group(self, section_number, page_number, group_id, geometry=None):
         _debug(f'create_for_group: section={section_number} page={page_number} group={group_id}')
@@ -528,15 +579,25 @@ class TopoUaLayerManager:
         layer.styleChanged.connect(
             lambda lid=layer_id: self._on_layer_changed(lid))
         layer.afterCommitChanges.connect(
-            lambda lid=layer_id: self._on_layer_changed(lid))
+            lambda lid=layer_id: self._on_after_commit(lid))
+        layer.editingStopped.connect(
+            lambda lid=layer_id: self._on_after_commit(lid))
+        provider = layer.dataProvider()
+        if provider is not None:
+            provider.dataChanged.connect(
+                lambda lid=layer_id: self._on_after_commit(lid))
         for signal_name in (
                 'updatedFields',
                 'attributeAdded',
-                'attributeDeleted'):
+                'attributeDeleted',
+                'committedGeometriesChanges',
+                'committedAttributeValuesChanges',
+                'committedFeaturesAdded',
+                'committedFeaturesRemoved'):
             signal = getattr(layer, signal_name, None)
             if signal is not None:
                 signal.connect(
-                    lambda *args, lid=layer_id: self._on_layer_changed(lid))
+                    lambda *args, lid=layer_id: self._on_after_commit(lid))
 
     def _on_layer_changed(self, layer_id):
         if not self._is_active:
@@ -548,6 +609,28 @@ class TopoUaLayerManager:
             self._pending_sync_layers.discard(layer_id)
             return
         self._queue_layer_sync(layer_id)
+
+    def _on_after_commit(self, layer_id):
+        if not self._is_active:
+            return
+        project = QgsProject.instance()
+        layer = project.mapLayer(layer_id)
+        if layer is None or not layer.isValid():
+            self._connected_layers.discard(layer_id)
+            self._pending_sync_layers.discard(layer_id)
+            return
+        QTimer.singleShot(
+            0, lambda lid=layer_id: self._sync_committed_layer(lid))
+
+    def _sync_committed_layer(self, layer_id):
+        if not self._is_active:
+            return
+        project = QgsProject.instance()
+        layer = project.mapLayer(layer_id)
+        if layer is not None and layer.isValid():
+            gpkg_path = self._layer_gpkg_path(layer, project)
+            self._checkpoint_gpkg(gpkg_path)
+            self._sync_layer(layer, report_errors=True)
 
     def _queue_layer_sync(self, layer_id):
         self._pending_sync_layers.add(layer_id)
@@ -593,7 +676,18 @@ class TopoUaLayerManager:
         project = QgsProject.instance()
         layer = project.mapLayer(layer_id)
         if layer is not None and layer.isValid():
-            if layer.customProperty('topo_ua/normative_id'):
+            if (layer.customProperty('topo_ua/normative_id')
+                    or self._layer_gpkg_path(layer, project) is not None):
+                self._connect_layer(layer)
+
+    def _connect_project_layers(self):
+        if not self._is_active:
+            return
+        project = QgsProject.instance()
+        for layer in project.mapLayers().values():
+            if (isinstance(layer, QgsVectorLayer)
+                    and layer.isValid()
+                    and self._layer_gpkg_path(layer, project) is not None):
                 self._connect_layer(layer)
 
     def _sync_project_layers(self):
@@ -605,23 +699,29 @@ class TopoUaLayerManager:
 
         project = QgsProject.instance()
         for layer in project.mapLayers().values():
-            if layer.customProperty('topo_ua/normative_id'):
+            if (isinstance(layer, QgsVectorLayer)
+                    and layer.isValid()
+                    and self._layer_gpkg_path(layer, project) is not None):
                 self._connect_layer(layer)
                 self._sync_layer(layer, report_errors=True)
+        if project.fileName():
+            gpkg_path = Path(project.fileName()).with_suffix('.gpkg')
+            self._checkpoint_gpkg(gpkg_path)
 
     def _sync_layer(self, layer, report_errors=False):
         if layer is None or layer.id() in self._syncing_layers:
             return True
+        project = QgsProject.instance()
         normative_id = layer.customProperty('topo_ua/normative_id')
-        gpkg_value = layer.customProperty('topo_ua/gpkg_path')
+        gpkg_path = self._layer_gpkg_path(layer, project)
         qml_value = layer.customProperty('topo_ua/resource_qml')
-        if not normative_id or not gpkg_value:
+        if gpkg_path is None:
             return True
-        gpkg_path = Path(str(gpkg_value))
         qml_path = Path(str(qml_value)) if qml_value else None
         self._syncing_layers.add(layer.id())
         try:
-            if is_developer_mode() and qml_path is not None:
+            if (normative_id and is_developer_mode()
+                    and qml_path is not None):
                 message, saved = self._save_library_style(layer, qml_path)
                 if not saved:
                     raise OSError(
@@ -635,8 +735,10 @@ class TopoUaLayerManager:
                     f'Не вдалося зберегти стиль шару «{layer.name()}» '
                     f'у GeoPackage: {error}',
                     'topo_ua', Qgis.MessageLevel.Warning)
-            self._upsert_resource(layer, gpkg_path, qml_path)
-            self._upsert_metadata(layer, gpkg_path, normative_id, qml_path)
+            if normative_id:
+                self._upsert_resource(layer, gpkg_path, qml_path)
+                self._upsert_metadata(
+                    layer, gpkg_path, normative_id, qml_path)
             return True
         except (OSError, TypeError, ValueError, sqlite3.Error) as error:
             QgsMessageLog.logMessage(
@@ -825,6 +927,8 @@ class TopoUaLayerManager:
 
     def _upsert_resource(self, layer, gpkg_path, qml_path):
         if qml_path is None:
+            return
+        if not qml_path.is_file():
             return
         marker_path = qml_path.with_suffix('.svg')
         with self._connect_sqlite(gpkg_path) as connection:
