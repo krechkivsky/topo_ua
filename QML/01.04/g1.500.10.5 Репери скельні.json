@@ -1,0 +1,14 @@
+{
+  "name": "10.5 Репери скельні",
+  "geometry": "Point",
+  "fields": [
+    {
+      "name": "Номер знака",
+      "type": "string"
+    },
+    {
+      "name": "Позначка головки",
+      "type": "string"
+    }
+  ]
+}

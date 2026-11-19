@@ -1,0 +1,14 @@
+{
+  "name": "20 Вимощення будинків",
+  "geometry": "PolygonZM",
+  "fields": [
+    {
+      "name": "Матеріал покриття",
+      "type": "string"
+    },
+    {
+      "name": "Позначка вимощення",
+      "type": "string"
+    }
+  ]
+}

@@ -192,7 +192,7 @@
             <Option name="horizontal_anchor_point" type="QString" value="1"/>
             <Option name="joinstyle" type="QString" value="miter"/>
             <Option name="name" type="QString" value="line"/>
-            <Option name="offset" type="QString" value="0,-0.59999999999999998"/>
+            <Option name="offset" type="QString" value="0,0"/>
             <Option name="offset_map_unit_scale" type="QString" value="3x:0,0,0,0,0,0"/>
             <Option name="offset_unit" type="QString" value="MM"/>
             <Option name="outline_color" type="QString" value="0,0,35,255,rgb:0,0,0.1372549,1"/>
@@ -204,7 +204,7 @@
             <Option name="size" type="QString" value="1.2"/>
             <Option name="size_map_unit_scale" type="QString" value="3x:0,0,0,0,0,0"/>
             <Option name="size_unit" type="QString" value="MM"/>
-            <Option name="vertical_anchor_point" type="QString" value="1"/>
+            <Option name="vertical_anchor_point" type="QString" value="2"/>
           </Option>
           <data_defined_properties>
             <Option type="Map">
@@ -219,10 +219,10 @@
             <Option name="angle" type="QString" value="240"/>
             <Option name="cap_style" type="QString" value="square"/>
             <Option name="color" type="QString" value="0,0,0,255,rgb:0,0,0,1"/>
-            <Option name="horizontal_anchor_point" type="QString" value="0"/>
+            <Option name="horizontal_anchor_point" type="QString" value="1"/>
             <Option name="joinstyle" type="QString" value="bevel"/>
             <Option name="name" type="QString" value="line"/>
-            <Option name="offset" type="QString" value="-0.59999999999999998,-1.19999999999999996"/>
+            <Option name="offset" type="QString" value="0,0"/>
             <Option name="offset_map_unit_scale" type="QString" value="3x:0,0,0,0,0,0"/>
             <Option name="offset_unit" type="QString" value="MM"/>
             <Option name="outline_color" type="QString" value="0,0,35,255,rgb:0,0,0.1372549,1"/>
@@ -234,7 +234,7 @@
             <Option name="size" type="QString" value="1.2"/>
             <Option name="size_map_unit_scale" type="QString" value="3x:0,0,0,0,0,0"/>
             <Option name="size_unit" type="QString" value="MM"/>
-            <Option name="vertical_anchor_point" type="QString" value="0"/>
+            <Option name="vertical_anchor_point" type="QString" value="2"/>
           </Option>
           <data_defined_properties>
             <Option type="Map">
@@ -583,7 +583,7 @@ def my_form_open(dialog, layer, feature):
     geom = feature.geometry()
     control = dialog.findChild(QWidget, "MyLineEdit")
 ]]></editforminitcode>
-  <featformsuppress>0</featformsuppress>
+  <featformsuppress>2</featformsuppress>
   <editorlayout>tablayout</editorlayout>
   <attributeEditorForm>
     <labelStyle labelColor="" overrideLabelColor="0" overrideLabelFont="0">

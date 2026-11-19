@@ -157,7 +157,7 @@
         <layer class="SvgMarker" enabled="1" id="{180888db-7647-4445-8bbc-d07b56797f48}" locked="0" pass="0">
           <Option type="Map">
             <Option name="angle" type="QString" value="0"/>
-            <Option name="color" type="QString" value="255,0,0,255,rgb:1,0,0,1"/>
+            <Option name="color" type="QString" value="0,0,0,255,hsv:0,1,0,1"/>
             <Option name="fixedAspectRatio" type="QString" value="0"/>
             <Option name="horizontal_anchor_point" type="QString" value="1"/>
             <Option name="name" type="QString" value="base64:PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiIHN0YW5kYWxvbmU9Im5vIj8+CjwhLS0gQ3JlYXRlZCB3aXRoIElua3NjYXBlIChodHRwOi8vd3d3Lmlua3NjYXBlLm9yZy8pIC0tPgoKPHN2ZwogICB3aWR0aD0iMi4ybW0iCiAgIGhlaWdodD0iMi4ybW0iCiAgIHZpZXdCb3g9IjAgMCAyLjIgMi4yIgogICB2ZXJzaW9uPSIxLjEiCiAgIGlkPSJzdmcxIgogICBpbmtzY2FwZTp2ZXJzaW9uPSIxLjQuMyAoMGQxNWY3NSwgMjAyNS0xMi0yNSkiCiAgIHNvZGlwb2RpOmRvY25hbWU9ItCd0ZbQstC10LvRltGALjUwMC5zdmciCiAgIHhtbG5zOmlua3NjYXBlPSJodHRwOi8vd3d3Lmlua3NjYXBlLm9yZy9uYW1lc3BhY2VzL2lua3NjYXBlIgogICB4bWxuczpzb2RpcG9kaT0iaHR0cDovL3NvZGlwb2RpLnNvdXJjZWZvcmdlLm5ldC9EVEQvc29kaXBvZGktMC5kdGQiCiAgIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICAgeG1sbnM6c3ZnPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgPHNvZGlwb2RpOm5hbWVkdmlldwogICAgIGlkPSJuYW1lZHZpZXcxIgogICAgIHBhZ2Vjb2xvcj0iI2ZmZmZmZiIKICAgICBib3JkZXJjb2xvcj0iIzAwMDAwMCIKICAgICBib3JkZXJvcGFjaXR5PSIwLjI1IgogICAgIGlua3NjYXBlOnNob3dwYWdlc2hhZG93PSIyIgogICAgIGlua3NjYXBlOnBhZ2VvcGFjaXR5PSIwLjAiCiAgICAgaW5rc2NhcGU6cGFnZWNoZWNrZXJib2FyZD0iMCIKICAgICBpbmtzY2FwZTpkZXNrY29sb3I9IiNkMWQxZDEiCiAgICAgaW5rc2NhcGU6ZG9jdW1lbnQtdW5pdHM9Im1tIgogICAgIGlua3NjYXBlOnpvb209Ijg4Ljc5NDE2NiIKICAgICBpbmtzY2FwZTpjeD0iNC4xODk0NjQ0IgogICAgIGlua3NjYXBlOmN5PSIzLjkwMjI4MzQiCiAgICAgaW5rc2NhcGU6d2luZG93LXdpZHRoPSIxOTIwIgogICAgIGlua3NjYXBlOndpbmRvdy1oZWlnaHQ9IjEwMjciCiAgICAgaW5rc2NhcGU6d2luZG93LXg9Ii04IgogICAgIGlua3NjYXBlOndpbmRvdy15PSItOCIKICAgICBpbmtzY2FwZTp3aW5kb3ctbWF4aW1pemVkPSIxIgogICAgIGlua3NjYXBlOmN1cnJlbnQtbGF5ZXI9ImcyIiAvPgogIDxkZWZzCiAgICAgaWQ9ImRlZnMxIiAvPgogIDxnCiAgICAgaW5rc2NhcGU6bGFiZWw9IkxheWVyIDEiCiAgICAgaW5rc2NhcGU6Z3JvdXBtb2RlPSJsYXllciIKICAgICBpZD0ibGF5ZXIxIj4KICAgIDxnCiAgICAgICBpZD0iZzEiPgogICAgICA8ZwogICAgICAgICBpZD0iZzIiPgogICAgICAgIDxnCiAgICAgICAgICAgaWQ9ImczLTEiCiAgICAgICAgICAgdHJhbnNmb3JtPSJtYXRyaXgoMC45OTIzMDAxMSwwLDAsMC45NzQ0NjQyMSwtMS4wNDUzNTg1LC0yNi43MDkzMTUpIj4KICAgICAgICAgIDxnCiAgICAgICAgICAgICBpZD0iZzQtNSI+CiAgICAgICAgICAgIDxwYXRoCiAgICAgICAgICAgICAgIGlkPSJwYXRoMjY2NS0yIgogICAgICAgICAgICAgICBkPSJtIDMuMTczMDYyMywyOC41MzM1NDYgYyAwLDAuNTUyNDUgLTAuNDQ4MDI3OCwxLjAwMDQ3NyAtMS4wMDA0Nzc4LDEuMDAwNDc3IC0wLjU1MjA5NzIsMCAtMC45OTk3NzIxLC0wLjQ0ODAyNyAtMC45OTk3NzIxLC0xLjAwMDQ3NyAwLC0wLjU1MTc0NSAwLjQ0NzY3NDksLTAuOTk5NzczIDAuOTk5NzcyMSwtMC45OTk3NzMgMC41NTI0NSwwIDEuMDAwNDc3OCwwLjQ0ODAyOCAxLjAwMDQ3NzgsMC45OTk3NzMgeiIKICAgICAgICAgICAgICAgc3R5bGU9ImZpbGw6bm9uZTtzdHJva2U6IzIzMWYyMDtzdHJva2Utd2lkdGg6MC4xNDk5MzE7c3Ryb2tlLWxpbmVjYXA6YnV0dDtzdHJva2UtbGluZWpvaW46bWl0ZXI7c3Ryb2tlLW1pdGVybGltaXQ6NDtzdHJva2UtZGFzaGFycmF5Om5vbmU7c3Ryb2tlLW9wYWNpdHk6MSIKICAgICAgICAgICAgICAgc29kaXBvZGk6bm9kZXR5cGVzPSJzc3NzcyIgLz4KICAgICAgICAgICAgPHBhdGgKICAgICAgICAgICAgICAgaWQ9InBhdGgyNjY2LTciCiAgICAgICAgICAgICAgIGQ9Im0gMi4yMDE1MTIzLDI4LjUzMzU0NiAtMC4wMjgyMjIsLTAuMDI4MjIgLTAuNjg0Mzg4OSwtMC42ODQzODkgYyAwLDAgLTAuMzEyMDUyMiwwLjQ1Mjc4NyAtMC4zMTYwODg4LDAuNzEyNjEyIC0wLjAwMzg0LDAuMjQ3NDAyIDAuMjc5NzUyNywwLjY4NzU2MyAwLjI3OTc1MjcsMC42ODc1NjMgbCAwLjc0ODk0NzIsLTAuNjg3NTYzIgogICAgICAgICAgICAgICBzdHlsZT0iZmlsbDojMjMxZjIwO2ZpbGwtb3BhY2l0eToxO2ZpbGwtcnVsZTpub256ZXJvO3N0cm9rZTpub25lO3N0cm9rZS13aWR0aDowLjM1Mjc3OCIKICAgICAgICAgICAgICAgc29kaXBvZGk6bm9kZXR5cGVzPSJjY2NhY2MiIC8+CiAgICAgICAgICAgIDxwYXRoCiAgICAgICAgICAgICAgIGlkPSJwYXRoMjY2Ny02IgogICAgICAgICAgICAgICBkPSJtIDIuMTcyNTg0NSwyOC41MzM1NDYgMC43NDMzMDI4LDAuNjU1MTA4IGMgMCwwIDAuMjc0MTA4MywtMC4yOTQyMTcgMC4yNTk2NDQ0LC0wLjY4ODI3IC0wLjAxNDQ2NCwtMC40MDg1MTYgLTAuMzExODU1NSwtMC42OTEwOTEgLTAuMzExODU1NSwtMC42OTEwOTEgbCAtMC42OTEwOTE3LDAuNzI0MjUzIgogICAgICAgICAgICAgICBzdHlsZT0iZmlsbDojMjMxZjIwO2ZpbGwtb3BhY2l0eToxO2ZpbGwtcnVsZTpub256ZXJvO3N0cm9rZTpub25lO3N0cm9rZS13aWR0aDowLjM1Mjc3OCIgLz4KICAgICAgICAgIDwvZz4KICAgICAgICA8L2c+CiAgICAgIDwvZz4KICAgIDwvZz4KICAgIDxwYXRoCiAgICAgICBpZD0icGF0aDI2NjUtNSIKICAgICAgIGQ9Im0gMi4xMzE5MjE0LDEuMDk3MDc4OCBjIDAsMC41NjM4NzY1IC0wLjQ1ODYyOTQsMS4wMjExNzAyIC0xLjAyNDE1MTcsMS4wMjExNzAyIC0wLjU2NTE2MTM5LDAgLTEuMDIzNDI5NTEsLTAuNDU3MjkzNyAtMS4wMjM0Mjk1MSwtMS4wMjExNzAyIDAsLTAuNTYzMTU2OTYgMC40NTgyNjgxMiwtMS4wMjA0NTE2NiAxLjAyMzQyOTUxLC0xLjAyMDQ1MTY2IDAuNTY1NTIyMywwIDEuMDI0MTUxNywwLjQ1NzI5NDcgMS4wMjQxNTE3LDEuMDIwNDUxNjYgeiIKICAgICAgIHN0eWxlPSJmaWxsOm5vbmU7c3Ryb2tlOiMyMzFmMjA7c3Ryb2tlLXdpZHRoOjAuMTUzMjU2O3N0cm9rZS1saW5lY2FwOmJ1dHQ7c3Ryb2tlLWxpbmVqb2luOm1pdGVyO3N0cm9rZS1taXRlcmxpbWl0OjQ7c3Ryb2tlLWRhc2hhcnJheTpub25lO3N0cm9rZS1vcGFjaXR5OjEiCiAgICAgICBzb2RpcG9kaTpub2RldHlwZXM9InNzc3NzIiAvPgogIDwvZz4KPC9zdmc+Cg=="/>
@@ -243,7 +243,7 @@
     <rules key="{9557e1fa-0808-45b3-bf53-3715997eac26}">
       <rule key="{9de1fa75-4ace-41ab-9ed2-efc58c37d734}">
         <settings calloutType="simple">
-          <text-style allowHtml="1" blendMode="0" capitalization="0" fieldName="&quot;Номер&quot; || '|' || '────' || '|' || &quot;Позначка&quot;" fontFamily="Open Sans" fontItalic="1" fontKerning="1" fontLetterSpacing="0" fontSize="2" fontSizeMapUnitScale="3x:0,0,0,0,0,0" fontSizeUnit="MM" fontStrikeout="0" fontUnderline="0" fontWeight="400" fontWordSpacing="0" forcedBold="0" forcedItalic="0" isExpression="1" legendString="Aa" multilineHeight="0.5" multilineHeightUnit="Percentage" namedStyle="Italic" previewBkgrdColor="255,255,255,255,rgb:1,1,1,1" stretchFactor="100" tabStopDistance="80" tabStopDistanceMapUnitScale="3x:0,0,0,0,0,0" tabStopDistanceUnit="Point" textColor="50,50,50,255,rgb:0.1960784,0.1960784,0.1960784,1" textOpacity="1" textOrientation="horizontal" useSubstitutions="0">
+          <text-style allowHtml="1" blendMode="0" capitalization="0" fieldName=" &quot;Номер знака&quot;  || '|' || '────' || '|' ||  &quot;Позначка головки&quot; " fontFamily="Open Sans" fontItalic="1" fontKerning="1" fontLetterSpacing="0" fontSize="2" fontSizeMapUnitScale="3x:0,0,0,0,0,0" fontSizeUnit="MM" fontStrikeout="0" fontUnderline="0" fontWeight="400" fontWordSpacing="0" forcedBold="0" forcedItalic="0" isExpression="1" legendString="Aa" multilineHeight="0.5" multilineHeightUnit="Percentage" namedStyle="Italic" previewBkgrdColor="255,255,255,255,rgb:1,1,1,1" stretchFactor="100" tabStopDistance="80" tabStopDistanceMapUnitScale="3x:0,0,0,0,0,0" tabStopDistanceUnit="Point" textColor="50,50,50,255,rgb:0.1960784,0.1960784,0.1960784,1" textOpacity="1" textOrientation="horizontal" useSubstitutions="0">
             <families/>
             <text-buffer bufferBlendMode="0" bufferColor="250,250,250,255,rgb:0.9803922,0.9803922,0.9803922,1" bufferDraw="0" bufferJoinStyle="128" bufferNoFill="1" bufferOpacity="1" bufferSize="1" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferSizeUnits="MM"/>
             <text-mask maskEnabled="0" maskJoinStyle="128" maskOpacity="1" maskSize="1.5" maskSize2="1.5" maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskSizeUnits="MM" maskType="0" maskedSymbolLayers=""/>
@@ -373,8 +373,8 @@
         <Option type="QString" value="COALESCE( &quot;n&quot;, '&lt;NULL>' )"/>
       </Option>
       <Option name="embeddedWidgets/count" type="int" value="0"/>
-      <Option name="variableNames"/>
-      <Option name="variableValues"/>
+      <Option name="variableNames" type="invalid"/>
+      <Option name="variableValues" type="invalid"/>
     </Option>
   </customproperties>
   <blendMode>0</blendMode>
@@ -398,7 +398,7 @@
         </config>
       </editWidget>
     </field>
-    <field configurationFlags="0" name="Номер">
+    <field configurationFlags="0" name="Номер знака">
       <editWidget type="TextEdit">
         <config>
           <Option type="Map">
@@ -408,37 +408,41 @@
         </config>
       </editWidget>
     </field>
-    <field configurationFlags="0" name="Позначка">
+    <field configurationFlags="0" name="Позначка головки">
       <editWidget type="TextEdit">
         <config>
-          <Option/>
+          <Option type="Map">
+            <Option name="IsMultiline" type="bool" value="false"/>
+            <Option name="UseHtml" type="bool" value="false"/>
+          </Option>
         </config>
       </editWidget>
     </field>
   </fieldConfiguration>
   <aliases>
     <alias field="fid" index="0" name=""/>
-    <alias field="Номер" index="1" name=""/>
-    <alias field="Позначка" index="2" name=""/>
+    <alias field="Номер знака" index="1" name=""/>
+    <alias field="Позначка головки" index="2" name=""/>
   </aliases>
   <splitPolicies>
     <policy field="fid" policy="DefaultValue"/>
-    <policy field="Номер" policy="DefaultValue"/>
+    <policy field="Номер знака" policy="DefaultValue"/>
+    <policy field="Позначка головки" policy="DefaultValue"/>
   </splitPolicies>
   <defaults>
     <default applyOnUpdate="0" expression="" field="fid"/>
-    <default applyOnUpdate="0" expression="" field="Номер"/>
-    <default applyOnUpdate="0" expression="" field="Позначка"/>
+    <default applyOnUpdate="0" expression="" field="Номер знака"/>
+    <default applyOnUpdate="0" expression="" field="Позначка головки"/>
   </defaults>
   <constraints>
     <constraint constraints="3" exp_strength="0" field="fid" notnull_strength="1" unique_strength="1"/>
-    <constraint constraints="0" exp_strength="0" field="Номер" notnull_strength="0" unique_strength="0"/>
-    <constraint constraints="0" exp_strength="0" field="Позначка" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="Номер знака" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="Позначка головки" notnull_strength="0" unique_strength="0"/>
   </constraints>
   <constraintExpressions>
     <constraint desc="" exp="" field="fid"/>
-    <constraint desc="" exp="" field="Номер"/>
-    <constraint desc="" exp="" field="Позначка"/>
+    <constraint desc="" exp="" field="Номер знака"/>
+    <constraint desc="" exp="" field="Позначка головки"/>
   </constraintExpressions>
   <expressionfields/>
   <attributeactions>
@@ -447,8 +451,8 @@
   <attributetableconfig actionWidgetStyle="dropDown" sortExpression="" sortOrder="0">
     <columns>
       <column hidden="0" name="fid" type="field" width="-1"/>
-      <column hidden="0" name="Номер" type="field" width="-1"/>
-      <column hidden="0" name="Позначка" type="field" width="-1"/>
+      <column hidden="0" name="Номер знака" type="field" width="-1"/>
+      <column hidden="0" name="Позначка головки" type="field" width="-1"/>
       <column hidden="1" type="actions" width="-1"/>
     </columns>
   </attributetableconfig>
@@ -478,18 +482,18 @@ def my_form_open(dialog, layer, feature):
     geom = feature.geometry()
     control = dialog.findChild(QWidget, "MyLineEdit")
 ]]></editforminitcode>
-  <featformsuppress>0</featformsuppress>
+  <featformsuppress>2</featformsuppress>
   <editorlayout>tablayout</editorlayout>
   <attributeEditorForm>
     <labelStyle labelColor="" overrideLabelColor="0" overrideLabelFont="0">
       <labelFont bold="0" description="Segoe UI,8.3,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0" italic="0" strikethrough="0" style="" underline="0"/>
     </labelStyle>
-    <attributeEditorField horizontalStretch="0" index="1" name="Номер" showLabel="1" verticalStretch="0">
+    <attributeEditorField horizontalStretch="0" index="1" name="Номер знака" showLabel="1" verticalStretch="0">
       <labelStyle labelColor="" overrideLabelColor="0" overrideLabelFont="0">
         <labelFont bold="0" description="Segoe UI,8.3,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0" italic="0" strikethrough="0" style="" underline="0"/>
       </labelStyle>
     </attributeEditorField>
-    <attributeEditorField horizontalStretch="0" index="2" name="Позначка" showLabel="1" verticalStretch="0">
+    <attributeEditorField horizontalStretch="0" index="2" name="Позначка головки" showLabel="1" verticalStretch="0">
       <labelStyle labelColor="" overrideLabelColor="0" overrideLabelFont="0">
         <labelFont bold="0" description="Segoe UI,8.3,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0" italic="0" strikethrough="0" style="" underline="0"/>
       </labelStyle>
@@ -503,7 +507,9 @@ def my_form_open(dialog, layer, feature):
     <field editable="1" name="Знаменник"/>
     <field editable="1" name="Назва пункту"/>
     <field editable="1" name="Номер"/>
+    <field editable="1" name="Номер знака"/>
     <field editable="1" name="Позначка"/>
+    <field editable="1" name="Позначка головки"/>
     <field editable="1" name="Чисельник"/>
   </editable>
   <labelOnTop>
@@ -514,7 +520,9 @@ def my_form_open(dialog, layer, feature):
     <field labelOnTop="0" name="Знаменник"/>
     <field labelOnTop="0" name="Назва пункту"/>
     <field labelOnTop="0" name="Номер"/>
+    <field labelOnTop="0" name="Номер знака"/>
     <field labelOnTop="0" name="Позначка"/>
+    <field labelOnTop="0" name="Позначка головки"/>
     <field labelOnTop="0" name="Чисельник"/>
   </labelOnTop>
   <reuseLastValuePolicy>
@@ -525,7 +533,9 @@ def my_form_open(dialog, layer, feature):
     <field name="Знаменник" reuseLastValuePolicy="AllowedDefaultOn"/>
     <field name="Назва пункту" reuseLastValuePolicy="AllowedDefaultOn"/>
     <field name="Номер" reuseLastValuePolicy="AllowedDefaultOn"/>
+    <field name="Номер знака" reuseLastValuePolicy="AllowedDefaultOn"/>
     <field name="Позначка" reuseLastValuePolicy="AllowedDefaultOn"/>
+    <field name="Позначка головки" reuseLastValuePolicy="AllowedDefaultOn"/>
     <field name="Чисельник" reuseLastValuePolicy="AllowedDefaultOn"/>
   </reuseLastValuePolicy>
   <dataDefinedFieldProperties/>
