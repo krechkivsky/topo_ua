@@ -5,6 +5,14 @@ import re
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QAction, QMessageBox
 from qgis.PyQt.QtCore import Qt
+from qgis.core import (
+    QgsGeometry,
+    QgsLineString,
+    QgsMultiLineString,
+    QgsMultiPolygon,
+    QgsPolygon,
+    QgsWkbTypes,
+)
 
 from .layer_manager import TopoUaLayerManager
 from .topo_ua_dockwidget import TopoUaDockWidget
@@ -60,6 +68,9 @@ class TopoUa:
         self.dockwidget = None
         self.layer_manager = TopoUaLayerManager(
             iface, self.plugin_dir)
+        self._canvas = iface.mapCanvas()
+        self._canvas.contextMenuAboutToShow.connect(
+            self._add_reverse_context_action)
 
     def initGui(self):
         self.action = QAction(
@@ -70,6 +81,13 @@ class TopoUa:
         self.iface.addToolBarIcon(self.action)
 
     def unload(self):
+        if self._canvas is not None:
+            try:
+                self._canvas.contextMenuAboutToShow.disconnect(
+                    self._add_reverse_context_action)
+            except (TypeError, RuntimeError):
+                pass
+            self._canvas = None
         if self.layer_manager:
             self.layer_manager.unload()
             self.layer_manager = None
@@ -103,3 +121,112 @@ class TopoUa:
             if self.dockwidget.is_collapsed:
                 self.dockwidget.show_section(self.dockwidget.active_key)
             self.dockwidget.raise_()
+
+    def _add_reverse_context_action(self, menu, event):
+        layer = self.iface.activeLayer()
+        selected = (layer.selectedFeatures()
+                    if layer is not None and hasattr(layer, 'selectedFeatures')
+                    else [])
+        feature = selected[0] if len(selected) == 1 else None
+        supported = False
+        if feature is not None and feature.hasGeometry():
+            geometry = feature.geometry()
+            supported = not geometry.isNull() and QgsWkbTypes.flatType(
+                geometry.wkbType()) in (
+                    QgsWkbTypes.LineString,
+                    QgsWkbTypes.MultiLineString,
+                    QgsWkbTypes.Polygon,
+                    QgsWkbTypes.MultiPolygon,
+                )
+
+        action = menu.addAction('Реверс')
+        action.setEnabled(supported)
+        if supported:
+            action.triggered.connect(
+                lambda checked=False, target_layer=layer,
+                feature_id=feature.id(): self._reverse_selected_geometry(
+                    target_layer, feature_id))
+
+    @staticmethod
+    def _reversed_geometry(geometry):
+        abstract = geometry.constGet()
+        wkb_type = QgsWkbTypes.flatType(geometry.wkbType())
+
+        if wkb_type == QgsWkbTypes.LineString:
+            reversed_abstract = abstract.reversed()
+        elif wkb_type == QgsWkbTypes.MultiLineString:
+            if abstract.numGeometries() == 0:
+                return QgsGeometry(abstract.clone())
+            reversed_abstract = QgsMultiLineString()
+            for index in range(abstract.numGeometries()):
+                part = abstract.geometryN(index)
+                if not isinstance(part, QgsLineString):
+                    return None
+                if not reversed_abstract.addGeometry(part.reversed()):
+                    return None
+        elif wkb_type == QgsWkbTypes.Polygon:
+            reversed_abstract = TopoUa._reversed_polygon(abstract)
+        elif wkb_type == QgsWkbTypes.MultiPolygon:
+            if abstract.numGeometries() == 0:
+                return QgsGeometry(abstract.clone())
+            reversed_abstract = QgsMultiPolygon()
+            for index in range(abstract.numGeometries()):
+                part = abstract.geometryN(index)
+                if not isinstance(part, QgsPolygon):
+                    return None
+                reversed_part = TopoUa._reversed_polygon(part)
+                if reversed_part is None or not reversed_abstract.addGeometry(
+                        reversed_part):
+                    return None
+        else:
+            return None
+
+        return (QgsGeometry(reversed_abstract)
+                if reversed_abstract is not None else None)
+
+    @staticmethod
+    def _reversed_polygon(polygon):
+        exterior = polygon.exteriorRing()
+        if exterior is None and polygon.numInteriorRings() == 0:
+            return polygon.clone()
+        if exterior is None:
+            return None
+        result = QgsPolygon()
+        result.setExteriorRing(exterior.reversed())
+        for index in range(polygon.numInteriorRings()):
+            ring = polygon.interiorRing(index)
+            if ring is None:
+                return None
+            result.addInteriorRing(ring.reversed())
+        return result
+
+    def _reverse_selected_geometry(self, layer, feature_id):
+        if layer is None or not layer.isValid():
+            return
+        feature = layer.getFeature(feature_id)
+        if feature is None or not feature.hasGeometry():
+            return
+        reversed_geometry = self._reversed_geometry(feature.geometry())
+        if reversed_geometry is None:
+            return
+
+        if not layer.isEditable() and not layer.startEditing():
+            QMessageBox.warning(
+                self.iface.mainWindow(), 'Реверс',
+                f'Не вдалося увімкнути редагування шару «{layer.name()}».')
+            return
+
+        layer.beginEditCommand('Реверс геометрії')
+        try:
+            if not layer.changeGeometry(feature_id, reversed_geometry):
+                layer.destroyEditCommand()
+                QMessageBox.warning(
+                    self.iface.mainWindow(), 'Реверс',
+                    f'Не вдалося змінити геометрію об’єкта у шарі '
+                    f'«{layer.name()}».')
+                return
+            layer.endEditCommand()
+        except Exception:
+            layer.destroyEditCommand()
+            raise
+        layer.triggerRepaint()
