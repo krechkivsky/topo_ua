@@ -1,3 +1,4 @@
+import os
 import traceback
 from pathlib import Path
 from statistics import median
@@ -373,21 +374,25 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             if canvas is not None:
                 canvas.mapToolSet.connect(self._on_map_tool_set)
 
-        # Відновлення збереженої секції та сторінки з проєкту
-        project = QgsProject.instance()
-        project.layersAdded.connect(self._connect_slope_deletion_layers)
-        project.readProject.connect(self._on_slope_project_read)
-        for slope_layer in project.mapLayers().values():
-            self._connect_slope_deletion_layer(slope_layer)
-        saved_section, _ = project.readEntry('topo_ua', 'active_section', '')
-        saved_page, _ = project.readEntry('topo_ua', 'active_page_index', '0')
+        # Відновлення збереженої секції та сторінки з QSettings
+        settings = plugin_settings()
+        saved_section = settings.value('last_active_section', '', type=str)
+        saved_page = settings.value('last_active_page_index', '0', type=str)
         try:
             self._svg_page_index = int(saved_page)
         except (TypeError, ValueError):
             self._svg_page_index = 0
         valid_keys = [key for key, _, _ in SECTIONS]
+        valid_keys.append('start')
         self._startup_section = (
-            saved_section if saved_section in valid_keys else SECTIONS[0][0])
+            saved_section if saved_section in valid_keys else 'start')
+
+        # Підключення до mapToolSet для перехоплення ручної активації Add Feature
+        project = QgsProject.instance()
+        project.layersAdded.connect(self._connect_slope_deletion_layers)
+        project.readProject.connect(self._on_slope_project_read)
+        for slope_layer in project.mapLayers().values():
+            self._connect_slope_deletion_layer(slope_layer)
 
         root = QtWidgets.QWidget(self)
         root.setMinimumSize(0, 0)
@@ -470,6 +475,24 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._pages['settings'] = settings_page
         settings_button.clicked.connect(lambda: self.show_section('settings'))
 
+        # Стартова сторінка з обкладинкою збірника умовних знаків
+        start_page = QtWidgets.QWidget()
+        start_page.setMinimumSize(0, 0)
+        start_page.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Ignored,
+            QtWidgets.QSizePolicy.Policy.Preferred)
+        start_layout = QtWidgets.QVBoxLayout(start_page)
+        start_layout.setContentsMargins(0, 0, 0, 0)
+        start_layout.setSpacing(0)
+        start_image = QtWidgets.QLabel()
+        start_image.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        pixmap = QtGui.QPixmap(str(icons / 'start_page.jfif'))
+        if not pixmap.isNull():
+            start_image.setPixmap(pixmap)
+        start_layout.addWidget(start_image)
+        start_layout.addStretch(1)
+        self._pages['start'] = start_page
+
         self.stack = QtWidgets.QStackedWidget(root)
         self.stack.setMinimumSize(0, 0)
         self.stack.setSizePolicy(
@@ -484,6 +507,13 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self.setSizePolicy(
             QtWidgets.QSizePolicy.Policy.Ignored,
             QtWidgets.QSizePolicy.Policy.Preferred)
+
+        # Обмеження вертикального розміру доквіджета — не вищий за канвас QGIS,
+        # щоб його з'явлення не збільшувало вертикальний розмір головного вікна.
+        canvas = self._iface.mapCanvas()
+        if canvas is not None:
+            self.setMaximumHeight(canvas.size().height())
+
         # Restore unfinished slope flags from GeoPackage on project open
         self._restore_slope_flags()
 
@@ -604,8 +634,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             return
         svg_path = state['paths'][page_index]
         state['page_index'] = page_index
-        project = QgsProject.instance()
-        project.writeEntry('topo_ua', 'active_page_index', str(page_index))
+        plugin_settings().setValue('last_active_page_index', str(page_index))
         self._active_group_id = None
         self._active_group_key = None
         state['debug_records'] = []
@@ -1396,26 +1425,16 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         if self._collapsed:
             self._collapsed = False
             self.stack.show()
-            self.stack.setMinimumWidth(0)
-            self.setMinimumWidth(0)
-            self.setMaximumWidth(self._expanded_max_width)
             self.setFeatures(self._expanded_features)
-            self._expanded_width = self._width_for_svg()
-            self.window().resizeDocks([self], [self._expanded_width],
-                                      QtCore.Qt.Orientation.Horizontal)
+            self._set_active_button(key)
         elif self._active_key == key:
-            self._expanded_width = self.width()
             self.stack.hide()
-            self.stack.setMinimumWidth(0)
-            self.setMinimumWidth(self._collapsed_width)
-            self.setMaximumWidth(self._collapsed_width)
             self.setFeatures(QtWidgets.QDockWidget.DockWidgetFeature.NoDockWidgetFeatures)
             self._collapsed = True
             self._set_active_button(key)
             return
         self._active_key = key
-        project = QgsProject.instance()
-        project.writeEntry('topo_ua', 'active_section', key)
+        plugin_settings().setValue('last_active_section', key)
         self.stack.setCurrentWidget(self._pages[key])
         if key == 'settings':
             self._update_scale_info()

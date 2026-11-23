@@ -6,6 +6,7 @@ __pycache__/
 Thumbs.db
 .vscode/
 data/
+.kilo/
 QML/Old QMLs &  SVGs/
 DEVELOPMENT_STATUS.md
 AG_аналіз.md
