@@ -331,6 +331,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._collapsed = False
         self._active_key = None
         self._expanded_width = 390
+        self._saved_expanded_width = None
         self._collapsed_width = 48
         self._expanded_max_width = 16777215
         self._expanded_features = self.features()
@@ -343,7 +344,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._active_group_id = None
         self._active_group_key = None
         self._svg_page_paths = []
-        self._svg_page_index = 0
+        self._svg_page_indices = {}
         self._svg_page_container = None
         self._svg_page_layout = None
         self._svg_graphics_view = None
@@ -374,14 +375,16 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             if canvas is not None:
                 canvas.mapToolSet.connect(self._on_map_tool_set)
 
-        # Відновлення збереженої секції та сторінки з QSettings
+        # Відновлення збереженої секції та сторінок з QSettings
         settings = plugin_settings()
         saved_section = settings.value('last_active_section', '', type=str)
-        saved_page = settings.value('last_active_page_index', '0', type=str)
-        try:
-            self._svg_page_index = int(saved_page)
-        except (TypeError, ValueError):
-            self._svg_page_index = 0
+        self._svg_page_indices = {}
+        for key, _, _ in SECTIONS:
+            saved_page = settings.value(f'last_active_page_index_{key}', '0', type=str)
+            try:
+                self._svg_page_indices[key] = int(saved_page)
+            except (TypeError, ValueError):
+                self._svg_page_indices[key] = 0
         valid_keys = [key for key, _, _ in SECTIONS]
         valid_keys.append('start')
         self._startup_section = (
@@ -634,7 +637,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             return
         svg_path = state['paths'][page_index]
         state['page_index'] = page_index
-        plugin_settings().setValue('last_active_page_index', str(page_index))
+        plugin_settings().setValue(f'last_active_page_index_{self._active_key}', str(page_index))
         self._active_group_id = None
         self._active_group_key = None
         state['debug_records'] = []
@@ -679,7 +682,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
 
     def _activate_svg_state(self, state):
         self._svg_page_paths = state['paths']
-        self._svg_page_index = state['page_index']
+        self._svg_page_indices[self._active_key] = state['page_index']
         self._svg_page_container = state['container']
         self._svg_page_layout = state['layout']
         self._svg_navigator = state['navigator']
@@ -694,7 +697,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         section_number = next(
             index for index, (key, _, _) in enumerate(SECTIONS, 1)
             if key == section_key)
-        page_number = self._svg_page_paths[self._svg_page_index].stem
+        page_number = self._svg_page_paths[self._svg_page_indices.get(self._active_key, 0)].stem
         page_code = page_number.rsplit('.', 1)[-1]
         normative_id = (
             f'{section_number:02d}.{int(page_code):02d}.{group_id}')
@@ -1426,10 +1429,22 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             self._collapsed = False
             self.stack.show()
             self.setFeatures(self._expanded_features)
+            # Відновити попередню розгорнуту ширину, або мінімальну де праве
+            # поле (SVG) дорівнює лівому полю (панель активностей).
+            target_width = self._saved_expanded_width
+            if target_width is None or target_width < self._collapsed_width * 2:
+                target_width = self._collapsed_width * 2
+            self.setMinimumWidth(target_width)
+            self.setMaximumWidth(self._expanded_max_width)
             self._set_active_button(key)
         elif self._active_key == key:
+            # Зберегти поточну розгорнуту ширину перед мінімізацією.
+            if self.width() > self._collapsed_width:
+                self._saved_expanded_width = self.width()
             self.stack.hide()
             self.setFeatures(QtWidgets.QDockWidget.DockWidgetFeature.NoDockWidgetFeatures)
+            self.setMinimumWidth(self._collapsed_width)
+            self.setMaximumWidth(self._collapsed_width)
             self._collapsed = True
             self._set_active_button(key)
             return
@@ -1440,7 +1455,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             self._update_scale_info()
         svg_state = self._svg_viewers.get(key)
         if svg_state is not None:
-            saved_page_index = self._svg_page_index
+            saved_page_index = self._svg_page_indices.get(key, 0)
             self._activate_svg_state(svg_state)
             self._show_svg_page(saved_page_index, key)
         self._update_window_title()
