@@ -1368,6 +1368,112 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._update_dev_mode_ui(checked)
         self._update_window_title()
 
+    def get_svg_group_screen_position(self, group_id):
+        """Return global screen position of an SVG group element center."""
+        for state in self._svg_viewers.values():
+            view = state.get('graphics_view')
+            if view is None:
+                continue
+            scene = view.scene()
+            if scene is None:
+                continue
+            for item in scene.items():
+                if isinstance(item, _SvgPageItem):
+                    renderer = item.renderer
+                    if renderer.elementExists(group_id):
+                        bounds = renderer.boundsOnElement(group_id)
+                        if not bounds.isEmpty():
+                            center = bounds.center()
+                            svg_rect = renderer.viewBoxF()
+                            if not svg_rect.isEmpty():
+                                scene_x = (center.x() - svg_rect.x()) * (
+                                    100.0 / svg_rect.width())
+                                scene_y = (center.y() - svg_rect.y()) * (
+                                    160.0 / svg_rect.height())
+                            else:
+                                scene_x = center.x()
+                                scene_y = center.y()
+                            scene_point = QtCore.QPointF(scene_x, scene_y)
+                            viewport_point = view.mapFromScene(scene_point)
+                            global_point = view.viewport().mapToGlobal(
+                                QtCore.QPoint(int(viewport_point.x()),
+                                              int(viewport_point.y())))
+                            return {
+                                "x": global_point.x(),
+                                "y": global_point.y(),
+                            }
+        raise RuntimeError(f"SVG group '{group_id}' not found in any section")
+
+    def get_navigator_button_screen_position(self, page_number):
+        """Return global screen position of a navigator page button."""
+        for state in self._svg_viewers.values():
+            navigator = state.get('navigator')
+            if navigator is None:
+                continue
+            buttons = getattr(navigator, '_buttons', None)
+            if not buttons or not isinstance(buttons, list):
+                continue
+            if 1 <= page_number <= len(buttons):
+                button = buttons[page_number - 1]
+                point = button.mapToGlobal(button.rect().center())
+                return {
+                    "x": point.x(),
+                    "y": point.y(),
+                }
+        raise RuntimeError(
+            f"Navigator button '{page_number}' not found in any section")
+
+    def get_button_position_by_text(self, text):
+        """Find a QPushButton by its text label and return global screen position."""
+        from qgis.PyQt.QtWidgets import QPushButton
+        buttons = self.findChildren(QPushButton)
+        for btn in buttons:
+            if btn.text() == text:
+                point = btn.mapToGlobal(btn.rect().center())
+                return {
+                    "x": point.x(),
+                    "y": point.y(),
+                }
+        raise RuntimeError(f"Button with text '{text}' not found in dockwidget")
+
+    def get_all_svg_group_ids(self):
+        """Return list of SVG group IDs from all section SVG viewers."""
+        group_ids = []
+        seen = set()
+        for state in self._svg_viewers.values():
+            view = state.get('graphics_view')
+            if view is None:
+                continue
+            scene = view.scene()
+            if scene is None:
+                continue
+            paths = state.get('paths') or []
+            page_index = state.get('page_index', 0)
+            if not paths or page_index >= len(paths):
+                continue
+            svg_path = paths[page_index]
+            for item in scene.items():
+                if isinstance(item, _SvgPageItem):
+                    renderer = item.renderer
+                    try:
+                        root = ElementTree.parse(str(svg_path)).getroot()
+                    except (ElementTree.ParseError, OSError):
+                        continue
+                    for group in root.iter():
+                        if group.tag.rsplit('}', 1)[-1] != 'g':
+                            continue
+                        gid = group.attrib.get('id')
+                        if (not gid or gid == 'layer1' or gid in seen
+                                or not renderer.elementExists(gid)):
+                            continue
+                        bounds = renderer.boundsOnElement(gid)
+                        if bounds.isEmpty():
+                            continue
+                        group_ids.append(gid)
+                        seen.add(gid)
+                    break
+        return group_ids
+
     def _save_active_layer_as_template(self):
         layer = self._iface.activeLayer() if self._iface else None
         if layer is None:
