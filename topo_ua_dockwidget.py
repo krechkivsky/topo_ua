@@ -1424,17 +1424,42 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             f"Navigator button '{page_number}' not found in any section")
 
     def get_button_position_by_text(self, text):
-        """Find a QPushButton by its text label and return global screen position."""
-        from qgis.PyQt.QtWidgets import QPushButton
-        buttons = self.findChildren(QPushButton)
-        for btn in buttons:
-            if btn.text() == text:
-                point = btn.mapToGlobal(btn.rect().center())
-                return {
-                    "x": point.x(),
-                    "y": point.y(),
-                }
-        raise RuntimeError(f"Button with text '{text}' not found in dockwidget")
+        """Find a QToolButton/QPushButton by its text/tooltip/accessibleName anywhere in QGIS and return global screen position."""
+        from qgis.PyQt.QtWidgets import QToolButton, QPushButton
+        from qgis.PyQt.QtWidgets import QApplication
+        from qgis.PyQt.QtCore import QTimer
+        app = QApplication.instance()
+        if app is None:
+            raise RuntimeError("QApplication instance is not available")
+        target = text.strip().casefold()
+        import time
+        for attempt in range(20):
+            for btn in app.findChildren(QToolButton) + app.findChildren(QPushButton):
+                candidates = [
+                    btn.text(),
+                    btn.toolTip(),
+                    btn.statusTip(),
+                    btn.whatsThis(),
+                    btn.objectName(),
+                    btn.accessibleName() if hasattr(btn, 'accessibleName') else '',
+                ]
+                if any(c and target in c.strip().casefold() for c in candidates):
+                    point = btn.mapToGlobal(btn.rect().center())
+                    return {
+                        "x": point.x(),
+                        "y": point.y(),
+                    }
+            if attempt < 19:
+                time.sleep(0.25)
+        # Debug: list all found buttons
+        found = []
+        for btn in app.findChildren(QToolButton) + app.findChildren(QPushButton):
+            acc = btn.accessibleName() if hasattr(btn, 'accessibleName') else 'N/A'
+            found.append(
+                f"text={btn.text()!r} tooltip={btn.toolTip()!r} statusTip={btn.statusTip()!r} "
+                f"objectName={btn.objectName()!r} accessibleName={acc!r}")
+        raise RuntimeError(
+            f"Button with text '{text}' not found in QGIS after 20 attempts. Found buttons: {found[:20]}")
 
     def get_all_svg_group_ids(self):
         """Return list of SVG group IDs from all section SVG viewers."""
