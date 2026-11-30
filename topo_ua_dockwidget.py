@@ -1384,16 +1384,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
                         bounds = renderer.boundsOnElement(group_id)
                         if not bounds.isEmpty():
                             center = bounds.center()
-                            svg_rect = renderer.viewBoxF()
-                            if not svg_rect.isEmpty():
-                                scene_x = (center.x() - svg_rect.x()) * (
-                                    100.0 / svg_rect.width())
-                                scene_y = (center.y() - svg_rect.y()) * (
-                                    160.0 / svg_rect.height())
-                            else:
-                                scene_x = center.x()
-                                scene_y = center.y()
-                            scene_point = QtCore.QPointF(scene_x, scene_y)
+                            scene_point = center
                             viewport_point = view.mapFromScene(scene_point)
                             global_point = view.viewport().mapToGlobal(
                                 QtCore.QPoint(int(viewport_point.x()),
