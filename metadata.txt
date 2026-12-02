@@ -6,21 +6,16 @@ version=1.0.0
 date=2026-11-02
 author=Mykhailo Krechkivskyi
 email=krechkivsky.dev@gmail.com
-about=A QGIS plugin for creating and formatting topographic plans using Ukrainian normative cartographic symbols.
-
-The plugin provides:
-
-* Creation of Ukrainian topographic maps at scales 1:5000, 1:2000, 1:1000 and 1:500.
-* Organized normative symbols by thematic sections, pages and groups.
-* Syntax and topology validation.
-* Layer management and geometry reversal tools.
-
-Full documentation is available at the homepage link.
+about=Topo UA is a QGIS plugin for creating and formatting topographic plans at scales 1:5000–1:500.
+    The plugin provides access to normative cartographic symbols and tools for organizing map layers.
+    Documentation:
+    English: https://github.com/krechkivsky/topo_ua/blob/main/Readme.md
+    Українська: https://github.com/krechkivsky/topo_ua/blob/main/Readme_UA.md
 
 tracker=https://github.com/krechkivsky/topo_ua/issues
 repository=https://github.com/krechkivsky/topo_ua
 tags=ukraine, land, cadastre, topo
-homepage=https://krechkivsky.github.io/topo_ua_docs/
+homepage=https://github.com/krechkivsky/topo_ua/blob/main/Readme.md
 category=Vector
 icon=images/icon.svg
 experimental=False
