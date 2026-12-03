@@ -1,0 +1,4 @@
+﻿/.venv/** export-ignore
+/reports/** export-ignore
+/tools/** export-ignore
+/data/** export-ignore
