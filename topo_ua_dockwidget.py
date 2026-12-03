@@ -1,7 +1,7 @@
 from pathlib import Path
 from statistics import median
 from uuid import uuid4
-from xml.etree import ElementTree
+from qgis.PyQt.QtXml import QDomDocument
 
 from qgis.core import (
     Qgis,
@@ -1475,14 +1475,13 @@ anywhere in QGIS and return global screen position."""
             for item in scene.items():
                 if isinstance(item, _SvgPageItem):
                     renderer = item.renderer
-                    try:
-                        root = ElementTree.parse(str(svg_path)).getroot()
-                    except (ElementTree.ParseError, OSError):
+                    doc = TopoUaDockWidget._parse_svg_document(svg_path)
+                    if doc is None:
                         continue
-                    for group in root.iter():
-                        if group.tag.rsplit('}', 1)[-1] != 'g':
-                            continue
-                        gid = group.attrib.get('id')
+                    groups = doc.elementsByTagName("g")
+                    for i in range(groups.length()):
+                        group = groups.item(i).toElement()
+                        gid = group.attribute('id')
                         if (not gid or gid == 'layer1' or gid in seen
                                 or not renderer.elementExists(gid)):
                             continue
@@ -1607,15 +1606,30 @@ anywhere in QGIS and return global screen position."""
                 f'Створення топографічного плану у масштабі {scale_str}'.strip())
 
     @staticmethod
+    def _parse_svg_document(svg_path):
+        """Parse SVG file using Qt's QDomDocument for secure XML processing."""
+        from qgis.PyQt.QtCore import QFile, QIODevice
+        doc = QDomDocument()
+        svg_file = QFile(str(svg_path))
+        if not svg_file.open(QIODevice.OpenModeFlag.ReadOnly | QIODevice.OpenModeFlag.Text):
+            return None
+        content = svg_file.readAll()
+        svg_file.close()
+        if not doc.setContent(content):
+            return None
+        return doc
+
+    @staticmethod
     def _svg_element_records(svg_path, renderer):
         records = []
-        try:
-            root = ElementTree.parse(str(svg_path)).getroot()
-        except (ElementTree.ParseError, OSError) as error:
-            print(f'SVG ID scan failed: file={svg_path.name}, error={error}')
+        doc = TopoUaDockWidget._parse_svg_document(svg_path)
+        if doc is None:
+            print(f'SVG ID scan failed: file={svg_path.name}')
             return records
-        for element in root.iter():
-            element_id = element.attrib.get('id')
+        elements = doc.elementsByTagName("*")
+        for i in range(elements.length()):
+            element = elements.item(i).toElement()
+            element_id = element.attribute('id')
             if not element_id or not renderer.elementExists(element_id):
                 continue
             bounds = renderer.boundsOnElement(element_id)
@@ -1653,16 +1667,15 @@ anywhere in QGIS and return global screen position."""
     def _svg_group_overlays(
             svg_path, renderer, scene, recognition_cache=None):
         records = []
-        try:
-            root = ElementTree.parse(str(svg_path)).getroot()
-        except (ElementTree.ParseError, OSError) as error:
-            print(f'SVG group scan failed: file={svg_path.name}, error={error}')
+        doc = TopoUaDockWidget._parse_svg_document(svg_path)
+        if doc is None:
+            print(f'SVG group scan failed: file={svg_path.name}')
             return records
 
-        for group in root.iter():
-            if group.tag.rsplit('}', 1)[-1] != 'g':
-                continue
-            group_id = group.attrib.get('id')
+        groups = doc.elementsByTagName("g")
+        for i in range(groups.length()):
+            group = groups.item(i).toElement()
+            group_id = group.attribute('id')
             if (not group_id or group_id == 'layer1'
                     or not renderer.elementExists(group_id)):
                 continue
@@ -1698,10 +1711,12 @@ anywhere in QGIS and return global screen position."""
                 add_underline(row['left'], row['right'], underline_y)
 
             description = ''
-            for child in group:
-                if child.tag.rsplit('}', 1)[-1] == 'desc':
-                    description = ''.join(child.itertext()).strip()
+            child = group.firstChildElement()
+            while not child.isNull():
+                if child.tagName() == 'desc':
+                    description = child.text().strip()
                     break
+                child = child.nextSiblingElement()
             records.append((group_id, group_bounds, underlines, description))
         return records
 
@@ -1709,10 +1724,12 @@ anywhere in QGIS and return global screen position."""
     def _recognize_group(group, renderer):
         entries = []
         rejected = []
-        for path in group.iter():
-            if path.tag.rsplit('}', 1)[-1] != 'path':
+        path = group.firstChildElement()
+        while not path.isNull():
+            if path.tagName() != 'path':
+                path = path.nextSiblingElement()
                 continue
-            path_id = path.attrib.get('id')
+            path_id = path.attribute('id')
             reason = None
             if not path_id:
                 reason = 'missing path ID'
@@ -1728,6 +1745,7 @@ anywhere in QGIS and return global screen position."""
                         reason = 'non-positive bounds'
             if reason:
                 rejected.append({'path_id': path_id, 'reason': reason})
+                path = path.nextSiblingElement()
                 continue
             entries.append({
                 'path_id': path_id,
@@ -1735,8 +1753,9 @@ anywhere in QGIS and return global screen position."""
                 'height': bounds.height(),
                 'width': bounds.width(),
                 'center': bounds.center().y(),
-                'style': path.attrib.get('style', '').lower(),
+                'style': path.attribute('style', '').lower(),
             })
+            path = path.nextSiblingElement()
 
         if not entries:
             return {
