@@ -545,16 +545,18 @@ class TopoUaLayerManager:
                     doc = QDomDocument()
                     if doc.setContent(svg_content):
                         svg_registry.addSvgDocument(svg_name, doc)
-                except Exception:
-                    pass
+                except Exception as error:
+                    _debug(f'_embed_svg_markers: не вдалося додати SVG {svg_name} '
+                           f'до реєстру: {error}')
             else:
                 QgsProject.instance().setCustomProperty(
                     f'topo_ua/embedded_svg/{svg_name}', svg_content)
 
             try:
                 sym_layer.setSvgFile(f'embedded://{svg_name}')
-            except Exception:
-                pass
+            except Exception as error:
+                _debug(f'_embed_svg_markers: не вдалося встановити SVG файл '
+                       f'dля {svg_name}: {error}')
 
     def _embed_all_svg_markers(self):
         """Вбудувати всі SVG-маркери з усіх шарів проєкту для переносимості
@@ -566,8 +568,9 @@ class TopoUaLayerManager:
             if isinstance(layer, QgsVectorLayer) and layer.isValid():
                 try:
                     TopoUaLayerManager._embed_svg_markers(layer)
-                except Exception:
-                    pass
+                except Exception as error:
+                    _debug(f'_embed_all_svg_markers: не вдалося вбудувати '
+                           f'SVG маркери для шару {layer.id()}: {error}')
 
     def _connect_layer(self, layer):
         if not self._is_active or layer is None:
@@ -996,8 +999,9 @@ class TopoUaLayerManager:
                     if abs(canvas_scale - int(s)) < int(s) * 0.35:
                         default_index = idx
                         break
-            except Exception:
-                pass
+            except Exception as error:
+                _debug(f'_prompt_working_scale: не вдалося прочитати масштаб '
+                       f'полотна: {error}')
 
         selected, accepted = QInputDialog.getItem(
             None, 'Робочий масштаб плану',
@@ -1023,8 +1027,9 @@ class TopoUaLayerManager:
         if self.iface and hasattr(self.iface, 'mapCanvas') and self.iface.mapCanvas():
             try:
                 self.iface.mapCanvas().zoomScale(float(clean_scale))
-            except Exception:
-                pass
+            except Exception as error:
+                _debug(f'_prompt_working_scale: не вдалося встановити масштаб '
+                       f'{clean_scale}: {error}')
 
         return clean_scale
 

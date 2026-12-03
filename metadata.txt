@@ -2,7 +2,7 @@
 name=topo_ua
 qgisMinimumVersion=4.2.0
 description=Creation of Ukrainian topographic maps in accordance with Ukrainian normative cartographic standards.
-version=1.0.2
+version=1.0.3
 date=2026-11-03
 author=Mykhailo Krechkivskyi
 email=krechkivsky.dev@gmail.com
