@@ -339,7 +339,7 @@ class TopoUaLayerManager:
                 _debug(f'_find_qml: cannot create directory: {error}')
                 return None
         if scale is None:
-            _debug(f'_find_qml: scale is None, cannot determine template path')
+            _debug('_find_qml: scale is None, cannot determine template path')
             return None
         # Look for exact scale match: g<group>.<scale>.<name>.qml
         candidates = []
@@ -449,7 +449,11 @@ class TopoUaLayerManager:
 
     @classmethod
     def _write_layer(cls, layer, gpkg_path, layer_name):
-        _debug(f'_write_layer: gpkg_path={gpkg_path} exists={gpkg_path.is_file()} size={gpkg_path.stat().st_size if gpkg_path.exists() else "N/A"} layer_name={layer_name}')
+        _debug(
+            f'_write_layer: gpkg_path={gpkg_path} '
+            f'exists={gpkg_path.is_file()} '
+            f'size={gpkg_path.stat().st_size if gpkg_path.exists() else "N/A"} '
+            f'layer_name={layer_name}')
         options = QgsVectorFileWriter.SaveVectorOptions()
         options.driverName = 'GPKG'
         options.layerName = layer_name
@@ -506,9 +510,7 @@ class TopoUaLayerManager:
             try:
                 svg_path = sym_layer.svgFile()
             except AttributeError:
-                _debug(
-                    f'_embed_svg_markers: QgsSvgMarkerSymbolLayer has no '
-                    f'svgFile() method, skipping symbol layer')
+                _debug('_embed_svg_markers: QgsSvgMarkerSymbolLayer has no svgFile() method, skipping symbol layer')
                 continue
 
             if not svg_path or svg_path.startswith(('embedded://', 'data:')):

@@ -1,5 +1,3 @@
-import os
-import traceback
 from pathlib import Path
 from statistics import median
 from uuid import uuid4
@@ -18,7 +16,6 @@ from qgis.core import (
     QgsPointXY,
     QgsProject,
     QgsUnitTypes,
-    QgsVectorDataProvider,
     QgsVectorLayer,
     QgsWkbTypes,
 )
@@ -539,8 +536,13 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             or layer.customProperty('topo_ua/bergshchir') in ('true', 'dot'))
         if not tagged or layer.id() in self._slope_delete_connections:
             return
-        slot = lambda fid, layer_id=layer.id(): self._on_slope_feature_deleted(
-            layer_id, fid)
+
+        def make_slot(layer_id):
+            def slot(fid):
+                self._on_slope_feature_deleted(layer_id, fid)
+            return slot
+
+        slot = make_slot(layer.id())
         layer.featureDeleted.connect(slot)
         self._slope_delete_connections[layer.id()] = (layer, slot)
 
@@ -701,7 +703,10 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         page_code = page_number.rsplit('.', 1)[-1]
         normative_id = (
             f'{section_number:02d}.{int(page_code):02d}.{group_id}')
-        _debug(f'_create_layer_for_group: page={page_number} page_code={page_code} normative_id={normative_id} section={section_number} group={group_id}')
+        _debug(
+            f'_create_layer_for_group: page={page_number} '
+            f'page_code={page_code} normative_id={normative_id} '
+            f'section={section_number} group={group_id}')
 
         # Slope digitizing for g9/g10 on page 10.5 — bypass normal layer creation
         page_code_stripped = page_code.lstrip('0') or '0'
@@ -710,7 +715,6 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             return self._start_slope_digitizing(group_id)
 
         project = QgsProject.instance()
-        project_path = Path(project.fileName())
         if not project.fileName():
             _debug('_create_layer_for_group: project not saved')
             QtWidgets.QMessageBox.warning(
@@ -992,7 +996,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         items = []
         if vector_layers:
             vector_layers.sort(
-                key=lambda l: self._layer_mtime(l), reverse=True)
+                key=lambda mlayer: self._layer_mtime(mlayer), reverse=True)
             items = [layer.name() for layer in vector_layers]
         if standard_name is not None:
             items.append(standard_name)
@@ -1415,10 +1419,10 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             f"Navigator button '{page_number}' not found in any section")
 
     def get_button_position_by_text(self, text):
-        """Find a QToolButton/QPushButton by its text/tooltip/accessibleName anywhere in QGIS and return global screen position."""
+        """Find a QToolButton/QPushButton by its text/tooltip/accessibleName
+anywhere in QGIS and return global screen position."""
         from qgis.PyQt.QtWidgets import QToolButton, QPushButton
         from qgis.PyQt.QtWidgets import QApplication
-        from qgis.PyQt.QtCore import QTimer
         app = QApplication.instance()
         if app is None:
             raise RuntimeError("QApplication instance is not available")
@@ -2035,7 +2039,7 @@ class _SlopeDigitizer:
         for layer in (self.upper_layer, self.lower_layer):
             if layer is not None:
                 signal_id = layer.featureDeleted.connect(
-                    lambda fid, l=layer: self._on_features_deleted(l, fid))
+                    lambda fid, target_layer=layer: self._on_features_deleted(target_layer, fid))
                 self._deleted_signal_ids.append((layer, signal_id))
 
     def _disconnect_deletion_signals(self):
@@ -2095,11 +2099,11 @@ class _SlopeDigitizer:
         is_upper = layer.name() == config['upper_name']
         target_name = config['lower_name'] if is_upper else config['upper_name']
 
-        for l in project.mapLayers().values():
-            if (isinstance(l, QgsVectorLayer) and l.isValid()
-                    and l.name() == target_name
-                    and l.customProperty('topo_ua/slope_layer') == 'true'):
-                return l
+        for candidate in project.mapLayers().values():
+            if (isinstance(candidate, QgsVectorLayer) and candidate.isValid()
+                    and candidate.name() == target_name
+                    and candidate.customProperty('topo_ua/slope_layer') == 'true'):
+                return candidate
         return None
 
     def _guid_exists(self, guid_val):
@@ -2128,10 +2132,6 @@ class _SlopeDigitizer:
             return
 
         try:
-            project = QgsProject.instance()
-            all_layers = list(project.mapLayers().values())
-            active_layer = self.dockwidget._iface.activeLayer()
-            selected_layer = active_layer
 
             # Disconnect editingStopped from previous layer if any
             if self._current_layer is not None:
@@ -2145,10 +2145,8 @@ class _SlopeDigitizer:
 
             # Make this layer the active layer in the project tree
             self.dockwidget._iface.setActiveLayer(layer)
-            active_after_set = self.dockwidget._iface.activeLayer()
 
             layer.startEditing()
-            editable = layer.isEditable()
 
             self._feature_added = False
             layer.featureAdded.connect(self._on_feature_added)
@@ -2179,13 +2177,6 @@ class _SlopeDigitizer:
                 return False
 
             lower = self.lower_layer
-            project = QgsProject.instance()
-            all_layers = list(project.mapLayers().values())
-            active_layer_before = self.dockwidget._iface.activeLayer()
-
-            provider_capabilities = lower.dataProvider().capabilities()
-            can_edit = bool(
-                provider_capabilities & QgsVectorDataProvider.AddFeatures)
 
             # Stop editing upper layer if it is still in editing mode
             if (self.upper_layer is not None
@@ -2281,7 +2272,7 @@ class _SlopeDigitizer:
                 'Верхню лінію збережено, але низу ще немає. '
                 'Оберіть шар нижньої лінії вручну та увімкніть редагування.')
             return
-        _debug(f'_SlopeDigitizer: upper committed, step=lower')
+        _debug('_SlopeDigitizer: upper committed, step=lower')
 
     def _commit_lower(self, layer, fid):
         """Save lower feature with GUID from flag, then clear flag."""
@@ -2693,7 +2684,9 @@ class _SlopeDigitizer:
             if upper_slope_idx >= 0 and f[upper_slope_idx] == slope_id:
                 upper_feat = f
                 break
-        _debug(f'_build_bounding_polygon: upper_layer feature count={upper_count}, found={upper_feat is not None}, matched slope_id={slope_id}')
+        _debug(
+            f'_build_bounding_polygon: upper_layer feature count={upper_count}, '
+            f'found={upper_feat is not None}, matched slope_id={slope_id}')
         if upper_feat is None:
             QMessageBox.warning(
                 None, 'topo_ua',
@@ -2718,7 +2711,9 @@ class _SlopeDigitizer:
             if lower_slope_idx >= 0 and f[lower_slope_idx] == slope_id:
                 lower_feat = f
                 break
-        _debug(f'_build_bounding_polygon: lower_layer feature count={lower_count}, found={lower_feat is not None}, matched slope_id={slope_id}')
+        _debug(
+            f'_build_bounding_polygon: lower_layer feature count={lower_count}, '
+            f'found={lower_feat is not None}, matched slope_id={slope_id}')
         if lower_feat is None:
             QMessageBox.warning(
                 None, 'topo_ua',
@@ -2738,8 +2733,8 @@ class _SlopeDigitizer:
         upper_pts = upper_geom.asPolyline()
         lower_pts = lower_geom.asPolyline()
         _debug(f'_build_bounding_polygon: upper_pts count={len(upper_pts)}, lower_pts count={len(lower_pts)}')
-        # _debug(f'_build_bounding_polygon: upper_pts={upper_pts[:3]}...' if len(upper_pts) > 3 else f'_build_bounding_polygon: upper_pts={upper_pts}')
-        # _debug(f'_build_bounding_polygon: lower_pts={lower_pts[:3]}...' if len(lower_pts) > 3 else f'_build_bounding_polygon: lower_pts={lower_pts}')
+# _debug(f'_build_bounding_polygon: upper_pts=...')
+# _debug(f'_build_bounding_polygon: lower_pts=...')
         _debug(f'_build_bounding_polygon: upper_pts={upper_pts}')
         _debug(f'_build_bounding_polygon: lower_pts={lower_pts}')
 
@@ -2776,17 +2771,23 @@ class _SlopeDigitizer:
             # Check containment
             upper_contains_lower = upper_polygon.contains(lower_polygon)
             lower_contains_upper = lower_polygon.contains(upper_polygon)
-            _debug(f'_build_bounding_polygon: upper_contains_lower={upper_contains_lower}, lower_contains_upper={lower_contains_upper}')
+            _debug(
+                f'_build_bounding_polygon: upper_contains_lower={upper_contains_lower}, '
+                f'lower_contains_upper={lower_contains_upper}')
 
             if lower_contains_upper:
                 # Lake shore: lower polygon contains upper polygon
                 # Difference: lower (outer) - upper (inner) = area between them
                 bbox_geom = lower_polygon.difference(upper_polygon)
-                _debug(f'_build_bounding_polygon: lake shore case - lower.difference(upper), isGeosValid={bbox_geom.isGeosValid()}')
+                _debug(
+                    f'_build_bounding_polygon: lake shore case - '
+                    f'lower.difference(upper), isGeosValid={bbox_geom.isGeosValid()}')
             elif upper_contains_lower:
                 # Kurgan: upper polygon contains lower polygon
                 bbox_geom = upper_polygon.difference(lower_polygon)
-                _debug(f'_build_bounding_polygon: kurgan case - upper.difference(lower), isGeosValid={bbox_geom.isGeosValid()}')
+                _debug(
+                    f'_build_bounding_polygon: kurgan case - '
+                    f'upper.difference(lower), isGeosValid={bbox_geom.isGeosValid()}')
             else:
                 QMessageBox.warning(
                     None, 'topo_ua',
@@ -2836,7 +2837,7 @@ class _SlopeDigitizer:
         ok = bbox_layer.dataProvider().addFeature(bbox_feat)
         _debug(f'_build_bounding_polygon: addFeature result={ok}')
         bbox_layer.commitChanges()
-        _debug(f'_build_bounding_polygon: commitChanges done')
+        _debug('_build_bounding_polygon: commitChanges done')
 
         if not ok:
             QMessageBox.warning(
