@@ -1,5 +1,8 @@
 # Журнал змін
 
+## v1.0.2 — Requirements checks (2026-12-03)
+- **Fix** Sequirity
+
 ## v1.0.1 — Requirements checks (2026-12-03)
 - **Fix** Style (flake8) - Ok
 - **Fix** Sequirity (bandit) - Ok

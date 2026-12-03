@@ -561,8 +561,13 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
                        f'featureDeleted для шару {layer_id}: {error}')
         self._slope_delete_connections.clear()
 
-        # 4. Відключення сигналів оцифрування нахилу
-        self._disconnect_deletion_signals()
+        # 4. Відключення сигналів оцифрування нахилу (через _SlopeDigitizer)
+        if self._slope_digitizer is not None:
+            try:
+                self._slope_digitizer._disconnect_deletion_signals()
+            except (TypeError, RuntimeError) as error:
+                _debug(f'TopoUaDockWidget.cleanup: не вдалося відключити '
+                       f'сигнали оцифрування нахилу: {error}')
 
     def _connect_slope_deletion_layers(self, layers):
         for layer in layers:

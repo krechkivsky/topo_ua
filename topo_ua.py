@@ -96,7 +96,10 @@ class TopoUa:
             self.iface.removeToolBarIcon(self.action)
             self.action = None
         if self.dockwidget:
-            self.dockwidget.cleanup()
+            try:
+                self.dockwidget.cleanup()
+            except (TypeError, RuntimeError):
+                pass
             self.iface.removeDockWidget(self.dockwidget)
             self.dockwidget.deleteLater()
             self.dockwidget = None
