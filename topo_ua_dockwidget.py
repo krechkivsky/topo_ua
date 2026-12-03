@@ -519,6 +519,51 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
 
         self.show_section(self._startup_section)
 
+    def cleanup(self):
+        """Повне очищення сигналів і ресурсів при вивантаженні плагіна.
+
+        Відключає всі сигнали, підключені під час initGui() та роботи
+        віджета, щоб уникнути дублювання після повторного завантаження.
+        Ідемпотентний: можна викликати кілька разів без помилок.
+        """
+        # 1. Відключення сигналів полотна (canvas.mapToolSet)
+        if self._iface is not None:
+            canvas = self._iface.mapCanvas()
+            if canvas is not None:
+                try:
+                    canvas.mapToolSet.disconnect(self._on_map_tool_set)
+                except (TypeError, RuntimeError) as error:
+                    _debug(f'TopoUaDockWidget.cleanup: не вдалося відключити '
+                           f'mapToolSet: {error}')
+
+        # 2. Відключення сигналів проєкту
+        project = QgsProject.instance()
+        try:
+            project.layersAdded.disconnect(
+                self._connect_slope_deletion_layers)
+        except (TypeError, RuntimeError) as error:
+            _debug(f'TopoUaDockWidget.cleanup: не вдалося відключити '
+                   f'layersAdded: {error}')
+        try:
+            project.readProject.disconnect(self._on_slope_project_read)
+        except (TypeError, RuntimeError) as error:
+            _debug(f'TopoUaDockWidget.cleanup: не вдалося відключити '
+                   f'readProject: {error}')
+
+        # 3. Відключення всіх signal featureDeleted (включаючи з __init__)
+        for layer_id, (layer, slot) in list(
+                self._slope_delete_connections.items()):
+            try:
+                if layer is not None:
+                    layer.featureDeleted.disconnect(slot)
+            except (TypeError, RuntimeError) as error:
+                _debug(f'TopoUaDockWidget.cleanup: не вдалося відключити '
+                       f'featureDeleted для шару {layer_id}: {error}')
+        self._slope_delete_connections.clear()
+
+        # 4. Відключення сигналів оцифрування нахилу
+        self._disconnect_deletion_signals()
+
     def _connect_slope_deletion_layers(self, layers):
         for layer in layers:
             self._connect_slope_deletion_layer(layer)
