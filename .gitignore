@@ -7,8 +7,12 @@ Thumbs.db
 .vscode/
 data/
 .kilo/
+.venv/
 QML/Old QMLs &  SVGs/
 DEVELOPMENT_STATUS.md
 AG_аналіз.md
 *.log
 topo_ua.code-workspace
+reports/
+tools/
+

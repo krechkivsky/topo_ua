@@ -2,20 +2,20 @@
 name=topo_ua
 qgisMinimumVersion=4.2.0
 description=Creation of Ukrainian topographic maps in accordance with Ukrainian normative cartographic standards.
-version=1.0.0
-date=2026-11-02
+version=1.0.1
+date=2026-11-03
 author=Mykhailo Krechkivskyi
 email=krechkivsky.dev@gmail.com
 about=Topo UA is a QGIS plugin for creating and formatting topographic plans at scales 1:5000–1:500.
     The plugin provides access to normative cartographic symbols and tools for organizing map layers.
     Documentation:
-    English: https://github.com/krechkivsky/topo_ua/blob/main/Readme.md
-    Українська: https://github.com/krechkivsky/topo_ua/blob/main/Readme_UA.md
+    English: https://github.com/krechkivsky/topo_ua/blob/main/README.md
+    Українська: https://github.com/krechkivsky/topo_ua/blob/main/README_UA.md
 
 tracker=https://github.com/krechkivsky/topo_ua/issues
 repository=https://github.com/krechkivsky/topo_ua
 tags=ukraine, land, cadastre, topo
-homepage=https://github.com/krechkivsky/topo_ua/blob/main/Readme.md
+homepage=https://github.com/krechkivsky/topo_ua/blob/main/README.md
 category=Vector
 icon=images/icon.svg
 experimental=False
