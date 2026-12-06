@@ -1,5 +1,9 @@
 # Журнал змін
 
+## v1.0.4 — Independent Toolbar (2026-12-06)
+- **Fix:** Correct creation and cleanup of the independent Topo UA toolbar.
+- **Fix:** Plugin startup with no saved QGIS project.
+
 ## v1.0.3 — Requirements checks (2026-12-03)
 - **Fix** Sequrity
 

@@ -2,3 +2,4 @@
 /reports/** export-ignore
 /tools/** export-ignore
 /data/** export-ignore
+/dmf_test/** export-ignore

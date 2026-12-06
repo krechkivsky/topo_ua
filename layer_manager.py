@@ -156,10 +156,10 @@ class TopoUaLayerManager:
     def create_for_group(self, section_number, page_number, group_id, geometry=None):
         _debug(f'create_for_group: section={section_number} page={page_number} group={group_id}')
         project = QgsProject.instance()
-        project_path = Path(project.fileName())
         if not project.fileName():
             self._error('Збережіть проєкт QGIS перед створенням шару.')
             return None
+        project_path = Path(project.fileName())
 
         scale = self._working_scale(project)
         if scale is None:

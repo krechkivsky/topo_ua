@@ -816,8 +816,10 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
     def _restore_slope_flags(self):
         """Restore unfinished slope flags from GeoPackage data on project open."""
         project = QgsProject.instance()
+        if not project.fileName():
+            return
         gpkg_path = Path(project.fileName()).with_suffix('.gpkg')
-        if not project.fileName() or not gpkg_path.is_file():
+        if not gpkg_path.is_file():
             return
 
         for group_id, config in _SLOPE_CONFIG.items():
@@ -1989,6 +1991,12 @@ class _SlopeDigitizer:
         config = _SLOPE_CONFIG.get(self.group_id)
         if not config:
             _debug(f'_SlopeDigitizer: unknown group {self.group_id}')
+            return False
+
+        if not project.fileName():
+            QMessageBox.warning(
+                None, 'topo_ua',
+                'Збережіть проєкт QGIS перед початком цифрування укосу.')
             return False
 
         # Block if an unfinished slope of this type already exists

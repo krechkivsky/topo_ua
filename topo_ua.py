@@ -65,6 +65,7 @@ class TopoUa:
         explanations = _read_explanations(
             self.plugin_dir / 'explanation.ini', iface.mainWindow())
         self.action = None
+        self.toolbar = None
         self.dockwidget = None
         self.layer_manager = TopoUaLayerManager(
             iface, self.plugin_dir)
@@ -78,7 +79,9 @@ class TopoUa:
             'topo_ua', self.iface.mainWindow())
         self.action.triggered.connect(self.run)
         self.iface.addPluginToMenu('&topo_ua', self.action)
-        self.iface.addToolBarIcon(self.action)
+        self.toolbar = self.iface.addToolBar("Topo UA")
+        self.toolbar.setObjectName("TopoUaToolbar")
+        self.toolbar.addAction(self.action)
 
     def unload(self):
         if self._canvas is not None:
@@ -93,7 +96,13 @@ class TopoUa:
             self.layer_manager = None
         if self.action:
             self.iface.removePluginMenu('&topo_ua', self.action)
-            self.iface.removeToolBarIcon(self.action)
+            if self.toolbar is not None:
+                self.toolbar.removeAction(self.action)
+                self.iface.mainWindow().removeToolBar(self.toolbar)
+                self.toolbar.close()
+                self.toolbar.setParent(None)
+                self.toolbar.deleteLater()
+                self.toolbar = None
             self.action = None
         if self.dockwidget:
             try:
