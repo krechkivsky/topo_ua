@@ -5,6 +5,114 @@
     {
       "name": "підпис",
       "type": "string"
+    },
+    {
+      "name": "auxiliary_storage_labeling_positionx",
+      "type": "double"
+    },
+    {
+      "name": "auxiliary_storage_labeling_positiony",
+      "type": "double"
+    },
+    {
+      "name": "auxiliary_storage_labeling_show",
+      "type": "integer"
+    },
+    {
+      "name": "auxiliary_storage_labeling_labelrotation",
+      "type": "double"
+    },
+    {
+      "name": "auxiliary_storage_labeling_family",
+      "type": "string",
+      "length": 50
+    },
+    {
+      "name": "auxiliary_storage_labeling_fontstyle",
+      "type": "string",
+      "length": 50
+    },
+    {
+      "name": "auxiliary_storage_labeling_size",
+      "type": "double"
+    },
+    {
+      "name": "auxiliary_storage_labeling_bold",
+      "type": "integer"
+    },
+    {
+      "name": "auxiliary_storage_labeling_italic",
+      "type": "integer"
+    },
+    {
+      "name": "auxiliary_storage_labeling_underline",
+      "type": "integer"
+    },
+    {
+      "name": "auxiliary_storage_labeling_color",
+      "type": "string",
+      "length": 50
+    },
+    {
+      "name": "auxiliary_storage_labeling_strikeout",
+      "type": "integer"
+    },
+    {
+      "name": "auxiliary_storage_labeling_multilinealignment",
+      "type": "string",
+      "length": 50
+    },
+    {
+      "name": "auxiliary_storage_labeling_buffersize",
+      "type": "double"
+    },
+    {
+      "name": "auxiliary_storage_labeling_buffercolor",
+      "type": "string",
+      "length": 50
+    },
+    {
+      "name": "auxiliary_storage_labeling_bufferdraw",
+      "type": "integer"
+    },
+    {
+      "name": "auxiliary_storage_labeling_labeldistance",
+      "type": "double"
+    },
+    {
+      "name": "auxiliary_storage_labeling_hali",
+      "type": "string",
+      "length": 50
+    },
+    {
+      "name": "auxiliary_storage_labeling_vali",
+      "type": "string",
+      "length": 50
+    },
+    {
+      "name": "auxiliary_storage_labeling_scalevisibility",
+      "type": "integer"
+    },
+    {
+      "name": "auxiliary_storage_labeling_minscale",
+      "type": "double"
+    },
+    {
+      "name": "auxiliary_storage_labeling_maxscale",
+      "type": "double"
+    },
+    {
+      "name": "auxiliary_storage_labeling_alwaysshow",
+      "type": "integer"
+    },
+    {
+      "name": "auxiliary_storage_labeling_calloutdraw",
+      "type": "integer"
+    },
+    {
+      "name": "auxiliary_storage_labeling_labelallparts",
+      "type": "string",
+      "length": 50
     }
   ]
 }

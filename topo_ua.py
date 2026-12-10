@@ -3,7 +3,7 @@ import ast
 import re
 
 from qgis.PyQt.QtGui import QIcon
-from qgis.PyQt.QtWidgets import QAction, QMessageBox
+from qgis.PyQt.QtWidgets import QAction, QMenu, QMessageBox
 from qgis.PyQt.QtCore import Qt
 from qgis.core import (
     QgsGeometry,
@@ -11,11 +11,13 @@ from qgis.core import (
     QgsMultiLineString,
     QgsMultiPolygon,
     QgsPolygon,
+    QgsVectorLayer,
     QgsWkbTypes,
 )
 
 from .font_manager import load_embedded_fonts
 from .layer_manager import TopoUaLayerManager
+from .label_storage import LabelStorage, LabelStorageError
 from .topo_ua_dockwidget import TopoUaDockWidget
 
 
@@ -161,6 +163,73 @@ class TopoUa:
                 lambda checked=False, target_layer=layer,
                 feature_id=feature.id(): self._reverse_selected_geometry(
                     target_layer, feature_id))
+
+        self._add_label_storage_context_actions(menu, layer)
+
+    def _add_label_storage_context_actions(self, menu, layer):
+        if not isinstance(layer, QgsVectorLayer):
+            return
+        if not layer.isValid():
+            return
+
+        try:
+            storage = LabelStorage(layer)
+        except LabelStorageError:
+            return
+
+        labels_menu = QMenu('Підписи', menu)
+        exists = storage.table_exists()
+        action_text = (
+            'Перевірити сховище _labels'
+            if exists
+            else 'Створити сховище _labels'
+        )
+        action = labels_menu.addAction(action_text)
+        action.triggered.connect(
+            lambda checked=False, target=layer:
+            self._manage_label_storage(target))
+        menu.addMenu(labels_menu)
+
+    def _manage_label_storage(self, layer):
+        try:
+            storage = LabelStorage(layer)
+            was_created = not storage.table_exists()
+            labels_layer = storage.ensure_table()
+            problems = storage.validate_structure()
+            count = storage.record_count()
+
+            title = 'Сховище підписів'
+            if problems:
+                QMessageBox.warning(
+                    self.iface.mainWindow(),
+                    title,
+                    f'Таблиця «{storage.table_name}» перевірена з '
+                    f'зауваженнями:\n'
+                    + '\n'.join(f'• {problem}' for problem in problems)
+                    + f'\nЗаписів: {count}',
+                )
+                return
+
+            message = (
+                f'Створено таблицю «{storage.table_name}».'
+                if was_created
+                else f'Таблиця «{storage.table_name}» доступна.'
+            )
+            message += (
+                f'\nCRS: {labels_layer.crs().authid()}'
+                f'\nЗаписів: {count}'
+            )
+            QMessageBox.information(
+                self.iface.mainWindow(),
+                title,
+                message,
+            )
+        except LabelStorageError as error:
+            QMessageBox.warning(
+                self.iface.mainWindow(),
+                'Сховище підписів',
+                str(error),
+            )
 
     @staticmethod
     def _reversed_geometry(geometry):

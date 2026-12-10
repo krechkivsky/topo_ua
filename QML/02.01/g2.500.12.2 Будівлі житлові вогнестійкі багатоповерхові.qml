@@ -242,7 +242,7 @@
   </selection>
   <labeling type="simple">
     <settings calloutType="simple">
-      <text-style allowHtml="0" blendMode="0" capitalization="0" fieldName="підпис" fontFamily="Open Sans" fontItalic="0" fontKerning="1" fontLetterSpacing="0" fontSize="4" fontSizeMapUnitScale="3x:0,0,0,0,0,0" fontSizeUnit="MM" fontStrikeout="0" fontUnderline="0" fontWeight="400" fontWordSpacing="0" forcedBold="0" forcedItalic="0" isExpression="0" legendString="Aa" multilineHeight="1" multilineHeightUnit="Percentage" namedStyle="Regular" previewBkgrdColor="255,255,255,255,rgb:1,1,1,1" stretchFactor="100" tabStopDistance="80" tabStopDistanceMapUnitScale="3x:0,0,0,0,0,0" tabStopDistanceUnit="Point" textColor="50,50,50,255,rgb:0.1960784,0.1960784,0.1960784,1" textOpacity="1" textOrientation="horizontal" useSubstitutions="0">
+      <text-style allowHtml="0" blendMode="0" capitalization="0" fieldName="підпис" fontFamily="R-151" fontItalic="0" fontKerning="1" fontLetterSpacing="0" fontSize="4" fontSizeMapUnitScale="3x:0,0,0,0,0,0" fontSizeUnit="MM" fontStrikeout="0" fontUnderline="0" fontWeight="400" fontWordSpacing="0" forcedBold="0" forcedItalic="0" isExpression="0" legendString="Aa" multilineHeight="1" multilineHeightUnit="Percentage" namedStyle="Regular" previewBkgrdColor="255,255,255,255,rgb:1,1,1,1" stretchFactor="100" tabStopDistance="80" tabStopDistanceMapUnitScale="3x:0,0,0,0,0,0" tabStopDistanceUnit="Point" textColor="50,50,50,255,rgb:0.1960784,0.1960784,0.1960784,1" textOpacity="1" textOrientation="horizontal" useSubstitutions="0">
         <families/>
         <text-buffer bufferBlendMode="0" bufferColor="250,250,250,255,rgb:0.9803922,0.9803922,0.9803922,1" bufferDraw="0" bufferJoinStyle="128" bufferNoFill="1" bufferOpacity="1" bufferSize="1" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferSizeUnits="MM"/>
         <text-mask maskEnabled="0" maskJoinStyle="128" maskOpacity="1" maskSize="1.5" maskSize2="1.5" maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskSizeUnits="MM" maskType="0" maskedSymbolLayers=""/>
@@ -334,7 +334,133 @@
       <dd_properties>
         <Option type="Map">
           <Option name="name" type="QString" value=""/>
-          <Option name="properties"/>
+          <Option name="properties" type="Map">
+            <Option name="AlwaysShow" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_alwaysshow"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="Bold" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_bold"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="BufferColor" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_buffercolor"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="BufferDraw" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_bufferdraw"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="BufferSize" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_buffersize"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="CalloutDraw" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_calloutdraw"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="Color" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_color"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="Family" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_family"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="FontStyle" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_fontstyle"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="Hali" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_hali"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="Italic" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_italic"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="LabelAllParts" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_labelallparts"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="LabelDistance" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_labeldistance"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="LabelRotation" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_labelrotation"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="MaxScale" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_maxscale"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="MinScale" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_minscale"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="MultiLineAlignment" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_multilinealignment"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="PositionX" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_positionx"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="PositionY" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_positiony"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="ScaleVisibility" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_scalevisibility"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="Show" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_show"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="Size" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_size"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="Strikeout" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_strikeout"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="Underline" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_underline"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+            <Option name="Vali" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="field" type="QString" value="auxiliary_storage_labeling_vali"/>
+              <Option name="type" type="int" value="2"/>
+            </Option>
+          </Option>
           <Option name="type" type="QString" value="collection"/>
         </Option>
       </dd_properties>
@@ -411,22 +537,297 @@
         </config>
       </editWidget>
     </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_positionx">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_positiony">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_show">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_labelrotation">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_family">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_fontstyle">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_size">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_bold">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_italic">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_underline">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_color">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_strikeout">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_multilinealignment">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_buffersize">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_buffercolor">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_bufferdraw">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_labeldistance">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_hali">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_vali">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_scalevisibility">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_minscale">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_maxscale">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_alwaysshow">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_calloutdraw">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
+    <field configurationFlags="0" name="auxiliary_storage_labeling_labelallparts">
+      <editWidget type="Hidden">
+        <config>
+          <Option/>
+        </config>
+      </editWidget>
+    </field>
   </fieldConfiguration>
   <aliases>
     <alias field="fid" index="0" name=""/>
     <alias field="підпис" index="1" name=""/>
+    <alias field="auxiliary_storage_labeling_positionx" index="2" name=""/>
+    <alias field="auxiliary_storage_labeling_positiony" index="3" name=""/>
+    <alias field="auxiliary_storage_labeling_show" index="4" name=""/>
+    <alias field="auxiliary_storage_labeling_labelrotation" index="5" name=""/>
+    <alias field="auxiliary_storage_labeling_family" index="6" name=""/>
+    <alias field="auxiliary_storage_labeling_fontstyle" index="7" name=""/>
+    <alias field="auxiliary_storage_labeling_size" index="8" name=""/>
+    <alias field="auxiliary_storage_labeling_bold" index="9" name=""/>
+    <alias field="auxiliary_storage_labeling_italic" index="10" name=""/>
+    <alias field="auxiliary_storage_labeling_underline" index="11" name=""/>
+    <alias field="auxiliary_storage_labeling_color" index="12" name=""/>
+    <alias field="auxiliary_storage_labeling_strikeout" index="13" name=""/>
+    <alias field="auxiliary_storage_labeling_multilinealignment" index="14" name=""/>
+    <alias field="auxiliary_storage_labeling_buffersize" index="15" name=""/>
+    <alias field="auxiliary_storage_labeling_buffercolor" index="16" name=""/>
+    <alias field="auxiliary_storage_labeling_bufferdraw" index="17" name=""/>
+    <alias field="auxiliary_storage_labeling_labeldistance" index="18" name=""/>
+    <alias field="auxiliary_storage_labeling_hali" index="19" name=""/>
+    <alias field="auxiliary_storage_labeling_vali" index="20" name=""/>
+    <alias field="auxiliary_storage_labeling_scalevisibility" index="21" name=""/>
+    <alias field="auxiliary_storage_labeling_minscale" index="22" name=""/>
+    <alias field="auxiliary_storage_labeling_maxscale" index="23" name=""/>
+    <alias field="auxiliary_storage_labeling_alwaysshow" index="24" name=""/>
+    <alias field="auxiliary_storage_labeling_calloutdraw" index="25" name=""/>
+    <alias field="auxiliary_storage_labeling_labelallparts" index="26" name=""/>
   </aliases>
   <defaults>
     <default applyOnUpdate="0" expression="" field="fid"/>
     <default applyOnUpdate="0" expression="'2КЖ'" field="підпис"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_positionx"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_positiony"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_show"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_labelrotation"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_family"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_fontstyle"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_size"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_bold"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_italic"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_underline"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_color"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_strikeout"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_multilinealignment"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_buffersize"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_buffercolor"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_bufferdraw"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_labeldistance"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_hali"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_vali"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_scalevisibility"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_minscale"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_maxscale"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_alwaysshow"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_calloutdraw"/>
+    <default applyOnUpdate="0" expression="" field="auxiliary_storage_labeling_labelallparts"/>
   </defaults>
   <constraints>
     <constraint constraints="3" exp_strength="0" field="fid" notnull_strength="1" unique_strength="1"/>
     <constraint constraints="0" exp_strength="0" field="підпис" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_positionx" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_positiony" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_show" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_labelrotation" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_family" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_fontstyle" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_size" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_bold" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_italic" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_underline" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_color" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_strikeout" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_multilinealignment" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_buffersize" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_buffercolor" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_bufferdraw" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_labeldistance" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_hali" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_vali" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_scalevisibility" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_minscale" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_maxscale" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_alwaysshow" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_calloutdraw" notnull_strength="0" unique_strength="0"/>
+    <constraint constraints="0" exp_strength="0" field="auxiliary_storage_labeling_labelallparts" notnull_strength="0" unique_strength="0"/>
   </constraints>
   <constraintExpressions>
     <constraint desc="" exp="" field="fid"/>
     <constraint desc="" exp="" field="підпис"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_positionx"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_positiony"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_show"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_labelrotation"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_family"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_fontstyle"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_size"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_bold"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_italic"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_underline"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_color"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_strikeout"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_multilinealignment"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_buffersize"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_buffercolor"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_bufferdraw"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_labeldistance"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_hali"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_vali"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_scalevisibility"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_minscale"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_maxscale"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_alwaysshow"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_calloutdraw"/>
+    <constraint desc="" exp="" field="auxiliary_storage_labeling_labelallparts"/>
   </constraintExpressions>
   <expressionfields/>
   <attributeactions>
@@ -436,6 +837,31 @@
     <columns>
       <column hidden="0" name="fid" type="field" width="-1"/>
       <column hidden="0" name="підпис" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_positionx" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_positiony" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_show" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_labelrotation" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_family" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_fontstyle" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_size" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_bold" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_italic" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_underline" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_color" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_strikeout" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_multilinealignment" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_buffersize" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_buffercolor" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_bufferdraw" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_labeldistance" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_hali" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_vali" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_scalevisibility" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_minscale" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_maxscale" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_alwaysshow" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_calloutdraw" type="field" width="-1"/>
+      <column hidden="1" name="auxiliary_storage_labeling_labelallparts" type="field" width="-1"/>
       <column hidden="1" type="actions" width="-1"/>
     </columns>
   </attributetableconfig>
