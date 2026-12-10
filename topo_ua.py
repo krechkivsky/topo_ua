@@ -14,6 +14,7 @@ from qgis.core import (
     QgsWkbTypes,
 )
 
+from .font_manager import load_embedded_fonts
 from .layer_manager import TopoUaLayerManager
 from .topo_ua_dockwidget import TopoUaDockWidget
 
@@ -61,6 +62,7 @@ class TopoUa:
     def __init__(self, iface):
         self.iface = iface
         self.plugin_dir = Path(__file__).parent
+        load_embedded_fonts(self.plugin_dir)
         global explanations
         explanations = _read_explanations(
             self.plugin_dir / 'explanation.ini', iface.mainWindow())
