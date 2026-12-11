@@ -3,7 +3,12 @@ import ast
 import re
 
 from qgis.PyQt.QtGui import QIcon
-from qgis.PyQt.QtWidgets import QAction, QMenu, QMessageBox
+from qgis.PyQt.QtWidgets import (
+    QAction,
+    QInputDialog,
+    QMenu,
+    QMessageBox,
+)
 from qgis.PyQt.QtCore import Qt
 from qgis.core import (
     QgsGeometry,
@@ -11,12 +16,15 @@ from qgis.core import (
     QgsMultiLineString,
     QgsMultiPolygon,
     QgsPolygon,
+    QgsPointXY,
+    QgsProject,
     QgsVectorLayer,
     QgsWkbTypes,
 )
 
 from .font_manager import load_embedded_fonts
 from .layer_manager import TopoUaLayerManager
+from .label_overrides import LabelOverrideManager
 from .label_storage import LabelStorage, LabelStorageError
 from .topo_ua_dockwidget import TopoUaDockWidget
 
@@ -74,6 +82,13 @@ class TopoUa:
         self.layer_manager = TopoUaLayerManager(
             iface, self.plugin_dir)
         self._canvas = iface.mapCanvas()
+        self.label_override_manager = LabelOverrideManager()
+        self.label_override_manager.register()
+        project = QgsProject.instance()
+        project.layerWasAdded.connect(self._on_label_layer_added)
+        project.layersWillBeRemoved.connect(self._on_label_layers_removed)
+        for layer in project.mapLayers().values():
+            self.label_override_manager.apply_to_layer(layer)
         self._canvas.contextMenuAboutToShow.connect(
             self._add_reverse_context_action)
 
@@ -95,6 +110,19 @@ class TopoUa:
             except (TypeError, RuntimeError):
                 pass
             self._canvas = None
+        project = QgsProject.instance()
+        try:
+            project.layerWasAdded.disconnect(self._on_label_layer_added)
+        except (TypeError, RuntimeError):
+            pass
+        try:
+            project.layersWillBeRemoved.disconnect(
+                self._on_label_layers_removed)
+        except (TypeError, RuntimeError):
+            pass
+        if self.label_override_manager:
+            self.label_override_manager.unregister()
+            self.label_override_manager = None
         if self.layer_manager:
             self.layer_manager.unload()
             self.layer_manager = None
@@ -116,6 +144,15 @@ class TopoUa:
             self.iface.removeDockWidget(self.dockwidget)
             self.dockwidget.deleteLater()
             self.dockwidget = None
+
+    def _on_label_layer_added(self, layer):
+        if self.label_override_manager:
+            self.label_override_manager.apply_to_layer(layer)
+
+    def _on_label_layers_removed(self, layer_ids):
+        if self.label_override_manager:
+            for layer_id in layer_ids:
+                self.label_override_manager.remove_layer(layer_id)
 
     def run(self):
         if self.layer_manager is None:
@@ -165,6 +202,8 @@ class TopoUa:
                     target_layer, feature_id))
 
         self._add_label_storage_context_actions(menu, layer)
+        self._add_label_lifecycle_context_actions(
+            menu, layer, feature)
 
     def _add_label_storage_context_actions(self, menu, layer):
         if not isinstance(layer, QgsVectorLayer):
@@ -180,9 +219,9 @@ class TopoUa:
         labels_menu = QMenu('Підписи', menu)
         exists = storage.table_exists()
         action_text = (
-            'Перевірити сховище _labels'
+            'Перевірити центральне сховище підписів'
             if exists
-            else 'Створити сховище _labels'
+            else 'Створити центральне сховище підписів'
         )
         action = labels_menu.addAction(action_text)
         action.triggered.connect(
@@ -230,6 +269,390 @@ class TopoUa:
                 'Сховище підписів',
                 str(error),
             )
+
+    def _add_label_lifecycle_context_actions(
+            self, menu, layer, feature):
+        if not isinstance(layer, QgsVectorLayer):
+            return
+        if feature is None:
+            return
+
+        try:
+            storage = LabelStorage(layer)
+        except LabelStorageError:
+            return
+
+        lifecycle_menu = QMenu('Індивідуальні підписи', menu)
+        try:
+            feature_id = storage.feature_id_for_feature(feature)
+        except LabelStorageError as error:
+            lifecycle_menu.addAction(
+                f'Немає стабільного feature_id: {error}'
+            ).setEnabled(False)
+            menu.addMenu(lifecycle_menu)
+            return
+
+        try:
+            labels = self._rendered_labels_for_feature(layer, feature)
+        except LabelStorageError as error:
+            lifecycle_menu.addSeparator()
+            lifecycle_menu.addAction(
+                f'Немає актуальних результатів підписування: {error}'
+            ).setEnabled(False)
+            menu.addMenu(lifecycle_menu)
+            return
+
+        if not labels:
+            lifecycle_menu.addAction(
+                'Для об’єкта немає відображених підписів'
+            ).setEnabled(False)
+            menu.addMenu(lifecycle_menu)
+            return
+
+        label_groups = {}
+        for label in labels:
+            label_groups.setdefault(label['label_id'], []).append(label)
+
+        for label_id, instances in label_groups.items():
+            label = instances[0]
+            label_text = label['text'] or 'Без тексту'
+            label_menu = lifecycle_menu.addMenu(
+                f'{label_text} [{label_id}]')
+
+            if len(instances) > 1:
+                label_menu.addAction(
+                    'Кілька екземплярів одного підпису: '
+                    'редагування недоступне'
+                ).setEnabled(False)
+                continue
+
+            try:
+                record = (
+                    storage.get_record(feature_id, label_id)
+                    if storage.table_exists()
+                    else None
+                )
+            except LabelStorageError as error:
+                label_menu.addAction(
+                    f'Помилка сховища: {error}'
+                ).setEnabled(False)
+                continue
+            status = (
+                'Індивідуальний запис існує'
+                if record is not None
+                else 'Нормативний підпис без індивідуальних змін'
+            )
+            label_menu.addAction(status).setEnabled(False)
+            label_menu.addSeparator()
+            self._add_label_record_actions(
+                label_menu,
+                target_layer=layer,
+                feature_id=feature_id,
+                label_id=label_id,
+                record=record,
+            )
+
+        lifecycle_menu.addSeparator()
+        cleanup_action = lifecycle_menu.addAction(
+            'Очистити сирітські записи')
+        cleanup_action.triggered.connect(
+            lambda checked=False, target_layer=layer:
+            self._cleanup_orphan_label_records(target_layer))
+
+        menu.addMenu(lifecycle_menu)
+
+    def _rendered_labels_for_feature(self, layer, feature):
+        results = self._canvas.labelingResults(False)
+        if results is None:
+            raise LabelStorageError(
+                'результати підписування ще не готові')
+
+        labels = []
+        for position in results.allLabels():
+            if position.isUnplaced:
+                continue
+            if (position.layerID != layer.id()
+                    or position.featureId != feature.id()):
+                continue
+
+            provider_id = str(position.providerID or '').strip()
+            labels.append({
+                'label_id': provider_id or 'simple',
+                'text': position.labelText,
+            })
+        return labels
+
+    def _add_label_record_actions(
+            self, record_menu, target_layer,
+            feature_id, label_id, record):
+
+        point_action = record_menu.addAction(
+            'Задати положення X/Y')
+        point_action.triggered.connect(
+            lambda checked=False:
+            self._set_label_record_point(
+                target_layer, feature_id, label_id))
+
+        angle_action = record_menu.addAction(
+            'Задати кут повороту')
+        angle_action.triggered.connect(
+            lambda checked=False:
+            self._set_label_record_angle(
+                target_layer, feature_id, label_id))
+
+        size_action = record_menu.addAction(
+            'Задати кегль у мм')
+        size_action.triggered.connect(
+            lambda checked=False:
+            self._set_label_record_size(
+                target_layer, feature_id, label_id))
+
+        if record is None:
+            return
+
+        record_menu.addSeparator()
+        clear_point_action = record_menu.addAction(
+            'Очистити положення')
+        clear_point_action.triggered.connect(
+            lambda checked=False:
+            self._update_label_record(
+                target_layer, feature_id, label_id,
+                point=None))
+
+        clear_angle_action = record_menu.addAction(
+            'Очистити кут')
+        clear_angle_action.triggered.connect(
+            lambda checked=False:
+            self._update_label_record(
+                target_layer, feature_id, label_id,
+                rotation_deg=None))
+
+        clear_size_action = record_menu.addAction(
+            'Очистити кегль')
+        clear_size_action.triggered.connect(
+            lambda checked=False:
+            self._update_label_record(
+                target_layer, feature_id, label_id,
+                font_size_mm=None))
+
+        record_menu.addSeparator()
+        delete_action = record_menu.addAction(
+            'Скинути всі індивідуальні параметри')
+        delete_action.triggered.connect(
+            lambda checked=False:
+            self._delete_label_record(
+                target_layer, feature_id, label_id))
+
+    def _set_label_record_point(
+            self, layer, feature_id, label_id):
+        try:
+            x, accepted = QInputDialog.getDouble(
+                self.iface.mainWindow(),
+                'Положення підпису',
+                'Координата X:',
+                0.0,
+                -999999999.0,
+                999999999.0,
+                6,
+            )
+            if not accepted:
+                return
+            y, accepted = QInputDialog.getDouble(
+                self.iface.mainWindow(),
+                'Положення підпису',
+                'Координата Y:',
+                0.0,
+                -999999999.0,
+                999999999.0,
+                6,
+            )
+            if not accepted:
+                return
+
+            storage = LabelStorage(layer)
+            self._apply_label_record_change(
+                storage,
+                feature_id,
+                label_id,
+                point=QgsPointXY(x, y),
+            )
+        except LabelStorageError as error:
+            QMessageBox.warning(
+                self.iface.mainWindow(),
+                'Положення підпису',
+                str(error),
+            )
+
+    def _set_label_record_angle(
+            self, layer, feature_id, label_id):
+        try:
+            value, accepted = QInputDialog.getDouble(
+                self.iface.mainWindow(),
+                'Кут повороту',
+                'Кут у градусах:',
+                0.0,
+                0.0,
+                359.999,
+                3,
+            )
+            if not accepted:
+                return
+            storage = LabelStorage(layer)
+            self._apply_label_record_change(
+                storage,
+                feature_id,
+                label_id,
+                rotation_deg=value % 360.0,
+            )
+        except LabelStorageError as error:
+            QMessageBox.warning(
+                self.iface.mainWindow(),
+                'Кут підпису',
+                str(error),
+            )
+
+    def _set_label_record_size(
+            self, layer, feature_id, label_id):
+        try:
+            value, accepted = QInputDialog.getDouble(
+                self.iface.mainWindow(),
+                'Кегль підпису',
+                'Розмір у міліметрах:',
+                3.0,
+                0.1,
+                100.0,
+                2,
+            )
+            if not accepted:
+                return
+            storage = LabelStorage(layer)
+            self._apply_label_record_change(
+                storage,
+                feature_id,
+                label_id,
+                font_size_mm=value,
+            )
+        except LabelStorageError as error:
+            QMessageBox.warning(
+                self.iface.mainWindow(),
+                'Кегль підпису',
+                str(error),
+            )
+
+    def _apply_label_record_change(
+            self, storage, feature_id, label_id,
+            point=Ellipsis, rotation_deg=Ellipsis,
+            font_size_mm=Ellipsis):
+        if storage.table_exists():
+            record = storage.get_record(feature_id, label_id)
+            if record is not None:
+                record = storage.update_record(
+                    feature_id,
+                    label_id,
+                    point=point,
+                    rotation_deg=rotation_deg,
+                    font_size_mm=font_size_mm,
+                )
+                self.label_override_manager.record_changed(
+                    storage.main_layer, feature_id, label_id, record)
+                self._refresh_label_layer(storage.main_layer)
+                return record
+        storage.ensure_table()
+        record = storage.create_record(
+            feature_id,
+            label_id,
+            point=None if point is Ellipsis else point,
+            rotation_deg=(
+                None if rotation_deg is Ellipsis else rotation_deg),
+            font_size_mm=(
+                None if font_size_mm is Ellipsis else font_size_mm),
+        )
+        self.label_override_manager.record_changed(
+            storage.main_layer, feature_id, label_id, record)
+        self._refresh_label_layer(storage.main_layer)
+        return record
+
+    def _update_label_record(
+            self, layer, feature_id, label_id,
+            point=Ellipsis, rotation_deg=Ellipsis,
+            font_size_mm=Ellipsis):
+        try:
+            storage = LabelStorage(layer)
+            if storage.get_record(feature_id, label_id) is None:
+                raise LabelStorageError(
+                    'Індивідуальний запис підпису не існує.')
+            storage.update_record(
+                feature_id,
+                label_id,
+                point=point,
+                rotation_deg=rotation_deg,
+                font_size_mm=font_size_mm,
+            )
+            record = storage.get_record(feature_id, label_id)
+            self.label_override_manager.record_changed(
+                storage.main_layer, feature_id, label_id, record)
+            self._refresh_label_layer(storage.main_layer)
+        except LabelStorageError as error:
+            QMessageBox.warning(
+                self.iface.mainWindow(),
+                'Запис підпису',
+                str(error),
+            )
+
+    def _delete_label_record(
+            self, layer, feature_id, label_id):
+        reply = QMessageBox.question(
+            self.iface.mainWindow(),
+            'Скинути індивідуальні параметри',
+            f'Скинути індивідуальні параметри «{label_id}» для '
+            f'feature_id={feature_id}?',
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            storage = LabelStorage(layer)
+            storage.delete_record(feature_id, label_id)
+            self.label_override_manager.record_deleted(
+                layer, feature_id, label_id)
+            self._refresh_label_layer(layer)
+        except LabelStorageError as error:
+            QMessageBox.warning(
+                self.iface.mainWindow(),
+                'Запис підпису',
+                str(error),
+            )
+
+    def _cleanup_orphan_label_records(self, layer):
+        try:
+            storage = LabelStorage(layer)
+            if not storage.table_exists():
+                QMessageBox.information(
+                    self.iface.mainWindow(),
+                    'Записи підписів',
+                    'Центральне сховище підписів ще не створено.',
+                )
+                return
+            deleted = storage.cleanup_orphans()
+            self.label_override_manager.refresh_layer(layer)
+            self._refresh_label_layer(layer)
+            QMessageBox.information(
+                self.iface.mainWindow(),
+                'Записи підписів',
+                f'Видалено сирітських записів: {deleted}',
+            )
+        except LabelStorageError as error:
+            QMessageBox.warning(
+                self.iface.mainWindow(),
+                'Записи підписів',
+                str(error),
+            )
+
+    def _refresh_label_layer(self, layer):
+        layer.triggerRepaint()
+        if self._canvas is not None:
+            self._canvas.refresh()
 
     @staticmethod
     def _reversed_geometry(geometry):

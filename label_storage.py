@@ -5,9 +5,9 @@ from pathlib import Path
 
 from qgis.PyQt.QtCore import QVariant
 from qgis.core import (
-    QgsCoordinateReferenceSystem,
     QgsCoordinateTransform,
     QgsFeature,
+    QgsFeatureRequest,
     QgsField,
     QgsFields,
     QgsGeometry,
@@ -24,8 +24,10 @@ class LabelStorageError(Exception):
 
 
 class LabelStorage:
+    TABLE_NAME = 'topo_ua_individual_labels'
     REQUIRED_FIELDS = (
         'id',
+        'layer_key',
         'feature_id',
         'label_id',
         'rotation_deg',
@@ -48,7 +50,8 @@ class LabelStorage:
         if not self.main_table_name:
             raise LabelStorageError(
                 'Не вдалося визначити назву таблиці основного шару.')
-        self.table_name = f'{self.main_table_name}_labels'
+        self.layer_key = self._layer_key(main_layer, self.main_table_name)
+        self.table_name = self.TABLE_NAME
         self.labels_layer = None
 
     @staticmethod
@@ -88,6 +91,13 @@ class LabelStorage:
         return layer.name()
 
     @staticmethod
+    def _layer_key(layer, main_table_name):
+        normative_id = layer.customProperty('topo_ua/normative_id')
+        if normative_id:
+            return f'normative:{normative_id}'
+        return f'table:{main_table_name}'
+
+    @staticmethod
     def _connect_sqlite(gpkg_path):
         return sqlite3.connect(str(gpkg_path), timeout=20.0)
 
@@ -107,41 +117,51 @@ class LabelStorage:
                 f'Не вдалося перевірити таблицю {self.table_name}: {error}')
 
     def ensure_table(self):
-        if self.table_exists():
-            return self.load_labels_layer()
+        if not self.table_exists():
+            self._create_table()
+        layer = self.load_labels_layer()
+        problems = self.validate_structure()
+        if problems:
+            raise LabelStorageError(
+                f'Некоректна таблиця {self.table_name}: '
+                + '; '.join(problems))
+        self._migrate_legacy_table()
+        return layer
 
-        crs = self.main_layer.crs()
+    def _create_table(self):
+        crs = QgsProject.instance().crs()
         if not crs or not crs.isValid():
             raise LabelStorageError(
-                'Основний шар не має дійсної CRS для таблиці підписів.')
+                'Проєкт не має дійсної CRS для центральної таблиці.')
 
         fields = QgsFields()
         fields.append(QgsField('id', QVariant.String))
-        fields.append(QgsField('feature_id', QVariant.LongLong))
+        fields.append(QgsField('layer_key', QVariant.String))
+        fields.append(QgsField('feature_id', QVariant.String))
         fields.append(QgsField('label_id', QVariant.String))
         fields.append(QgsField('rotation_deg', QVariant.Double))
         fields.append(QgsField('font_size_mm', QVariant.Double))
 
         source = QgsVectorLayer(
             f'Point?crs={crs.authid()}',
-            'topo_ua_labels_source',
+            'topo_ua_individual_labels_source',
             'memory',
         )
         if not source.isValid():
             raise LabelStorageError(
-                'Не вдалося створити тимчасову Point-структуру підписів.')
+                'Не вдалося створити тимчасову структуру центральної '
+                'таблиці підписів.')
         source.dataProvider().addAttributes(fields)
         source.updateFields()
 
         options = QgsVectorFileWriter.SaveVectorOptions()
         options.driverName = 'GPKG'
         options.layerName = self.table_name
-        if self.gpkg_path.exists():
-            options.actionOnExistingFile = (
-                QgsVectorFileWriter.CreateOrOverwriteLayer)
-        else:
-            options.actionOnExistingFile = (
-                QgsVectorFileWriter.CreateOrOverwriteFile)
+        options.actionOnExistingFile = (
+            QgsVectorFileWriter.CreateOrOverwriteLayer
+            if self.gpkg_path.exists()
+            else QgsVectorFileWriter.CreateOrOverwriteFile
+        )
 
         result = QgsVectorFileWriter.writeAsVectorFormatV3(
             source,
@@ -153,26 +173,23 @@ class LabelStorage:
             raise LabelStorageError(
                 f'Не вдалося створити таблицю {self.table_name}: '
                 f'{result[1]}')
+        self._create_indexes()
 
-        self._create_validation_indexes()
-        return self.load_labels_layer()
-
-    def _create_validation_indexes(self):
-        safe_name = re.sub(r'[^A-Za-z0-9_]', '_', self.table_name)
+    def _create_indexes(self):
         try:
             with self._connect_sqlite(self.gpkg_path) as connection:
                 connection.execute(
                     f'CREATE UNIQUE INDEX IF NOT EXISTS '
-                    f'"ux_{safe_name}_id" '
+                    f'ux_{self.table_name}_id '
                     f'ON "{self.table_name}" ("id")')
                 connection.execute(
                     f'CREATE UNIQUE INDEX IF NOT EXISTS '
-                    f'"ux_{safe_name}_feature_label" '
-                    f'ON "{self.table_name}" ("feature_id", "label_id")')
+                    f'ux_{self.table_name}_identity '
+                    f'ON "{self.table_name}" '
+                    f'("layer_key", "feature_id", "label_id")')
         except sqlite3.Error as error:
             raise LabelStorageError(
-                f'Таблицю створено, але не вдалося перевірити індекси '
-                f'{self.table_name}: {error}')
+                f'Не вдалося створити індекси {self.table_name}: {error}')
 
     def load_labels_layer(self):
         if not self.table_exists():
@@ -192,55 +209,68 @@ class LabelStorage:
     def validate_structure(self):
         layer = self.labels_layer or self.load_labels_layer()
         problems = []
-
         fields = layer.fields()
         missing = [
             name for name in self.REQUIRED_FIELDS
             if fields.indexFromName(name) < 0
         ]
         if missing:
-            problems.append(
-                'відсутні поля: ' + ', '.join(missing))
+            problems.append('відсутні поля: ' + ', '.join(missing))
 
-        flat_type = QgsWkbTypes.flatType(layer.wkbType())
-        if flat_type != QgsWkbTypes.Point:
+        if QgsWkbTypes.flatType(layer.wkbType()) != QgsWkbTypes.Point:
             problems.append('геометрія має бути Point')
 
+        project_crs = QgsProject.instance().crs()
         if not layer.crs().isValid():
             problems.append('CRS таблиці не визначена')
-        elif (self.main_layer.crs().isValid()
-              and layer.crs() != self.main_layer.crs()):
+        elif project_crs.isValid() and layer.crs() != project_crs:
             problems.append(
                 f'CRS таблиці {layer.crs().authid()} відрізняється '
-                f'від CRS основного шару '
-                f'{self.main_layer.crs().authid()}')
-
+                f'від CRS проєкту {project_crs.authid()}')
         return problems
 
     def record_count(self):
-        layer = self.labels_layer or self.load_labels_layer()
-        return layer.featureCount()
+        return len(self.list_records())
 
     def list_records(self):
         layer = self.labels_layer or self.load_labels_layer()
         records = []
-        for feature in layer.getFeatures():
+        request = QgsFeatureRequest().setFilterExpression(
+            f'"layer_key" = {_quote_sql(self.layer_key)}')
+        for feature in layer.getFeatures(request):
             records.append(self.feature_to_record(feature))
         return records
 
     def get_records_for_feature(self, feature_id):
+        feature_id = str(feature_id)
         return [
             record for record in self.list_records()
             if record['feature_id'] == feature_id
         ]
 
+    def feature_id_for_feature(self, feature):
+        indexes = self.main_layer.dataProvider().pkAttributeIndexes()
+        if len(indexes) != 1:
+            raise LabelStorageError(
+                'Основний шар має не один стабільний первинний ключ.')
+
+        value = feature[indexes[0]]
+        if value is None:
+            raise LabelStorageError(
+                'Первинний ключ feature має бути заданий.')
+        return str(value)
+
     def get_record(self, feature_id, label_id):
+        feature_id = str(feature_id)
+        label_id = str(label_id)
         layer = self.labels_layer or self.load_labels_layer()
-        for feature in layer.getFeatures():
-            if (feature['feature_id'] == feature_id
-                    and feature['label_id'] == label_id):
-                return self.feature_to_record(feature)
-        return None
+        expression = (
+            f'"layer_key" = {_quote_sql(self.layer_key)} AND '
+            f'"feature_id" = {_quote_sql(feature_id)} AND '
+            f'"label_id" = {_quote_sql(label_id)}')
+        request = QgsFeatureRequest().setFilterExpression(expression)
+        feature = next(layer.getFeatures(request), None)
+        return self.feature_to_record(feature) if feature is not None else None
 
     def feature_to_record(self, feature):
         point = None
@@ -253,8 +283,8 @@ class LabelStorage:
         return {
             'fid': feature.id(),
             'id': self._field_value(feature, fields, 'id'),
-            'feature_id': self._field_value(
-                feature, fields, 'feature_id'),
+            'layer_key': self._field_value(feature, fields, 'layer_key'),
+            'feature_id': self._field_value(feature, fields, 'feature_id'),
             'label_id': self._field_value(feature, fields, 'label_id'),
             'point': point,
             'rotation_deg': self._field_value(
@@ -269,54 +299,53 @@ class LabelStorage:
         if index < 0:
             return None
         value = feature[index]
-        if value is None:
-            return None
-        return value
+        return None if value is None else value
 
     def create_record(
             self,
             feature_id,
-            label_id=None,
+            label_id,
             point=None,
             rotation_deg=None,
             font_size_mm=None,
     ):
         layer = self.labels_layer or self.ensure_table()
-        if label_id is None or str(label_id).strip() == '':
-            label_id = str(uuid.uuid4())
-
-        existing = self.get_record(feature_id, label_id)
-        if existing is not None:
+        feature_id = str(feature_id)
+        label_id = str(label_id or '').strip()
+        if not label_id:
             raise LabelStorageError(
-                f'Запис підпису вже існує: feature_id={feature_id}, '
-                f'label_id={label_id}')
+                'label_id має бути заданий нормативним підписом.')
 
-        fields = layer.fields()
-        feature = QgsFeature(fields)
+        if self.get_record(feature_id, label_id) is not None:
+            raise LabelStorageError(
+                f'Запис підпису вже існує: layer_key={self.layer_key}, '
+                f'feature_id={feature_id}, label_id={label_id}')
+
+        feature = QgsFeature(layer.fields())
         feature.setAttribute('id', str(uuid.uuid4()))
-        feature.setAttribute('feature_id', int(feature_id))
-        feature.setAttribute('label_id', str(label_id))
+        feature.setAttribute('layer_key', self.layer_key)
+        feature.setAttribute('feature_id', feature_id)
+        feature.setAttribute('label_id', label_id)
 
         if rotation_deg is not None:
             feature.setAttribute('rotation_deg', float(rotation_deg))
         if font_size_mm is not None:
             feature.setAttribute('font_size_mm', float(font_size_mm))
         if point is not None:
-            if not isinstance(point, QgsPointXY):
-                point = QgsPointXY(point)
+            point = self._to_storage_point(point)
             feature.setGeometry(QgsGeometry.fromPointXY(point))
 
         if not layer.startEditing():
             raise LabelStorageError(
-                'Не вдалося увімкнути редагування таблиці підписів.')
+                'Не вдалося увімкнути редагування центральної таблиці.')
         layer.beginEditCommand('topo_ua: створення запису підпису')
         if not layer.addFeature(feature):
             layer.destroyEditCommand()
             layer.rollBack()
             raise LabelStorageError(
-                'Не вдалося додати запис до таблиці підписів.')
+                'Не вдалося додати запис до центральної таблиці.')
         layer.endEditCommand()
-        if not layer.commitChanges(False):
+        if not layer.commitChanges(True):
             errors = '; '.join(layer.commitErrors())
             layer.rollBack()
             raise LabelStorageError(
@@ -336,23 +365,23 @@ class LabelStorage:
         record = self.get_record(feature_id, label_id)
         if record is None:
             raise LabelStorageError(
-                f'Запис підпису не знайдено: feature_id={feature_id}, '
-                f'label_id={label_id}')
+                f'Запис підпису не знайдено: layer_key={self.layer_key}, '
+                f'feature_id={feature_id}, label_id={label_id}')
 
         layer = self.labels_layer or self.load_labels_layer()
         fid = record['fid']
         if not layer.startEditing():
             raise LabelStorageError(
-                'Не вдалося увімкнути редагування таблиці підписів.')
+                'Не вдалося увімкнути редагування центральної таблиці.')
 
         layer.beginEditCommand('topo_ua: оновлення запису підпису')
         try:
             if point is not Ellipsis:
-                geometry = (QgsGeometry()
-                            if point is None
-                            else QgsGeometry.fromPointXY(
-                                point if isinstance(point, QgsPointXY)
-                                else QgsPointXY(point)))
+                geometry = (
+                    QgsGeometry()
+                    if point is None
+                    else QgsGeometry.fromPointXY(
+                        self._to_storage_point(point)))
                 if not layer.changeGeometry(fid, geometry):
                     raise LabelStorageError(
                         'Не вдалося змінити положення запису підпису.')
@@ -375,8 +404,7 @@ class LabelStorage:
                             raise LabelStorageError(
                                 'Кегль підпису має бути більше нуля.')
                     if not layer.changeAttributeValue(
-                            fid, index, value,
-                            record[field_name]):
+                            fid, index, value, record[field_name]):
                         raise LabelStorageError(
                             f'Не вдалося змінити поле {field_name}.')
 
@@ -386,7 +414,7 @@ class LabelStorage:
             layer.rollBack()
             raise
 
-        if not layer.commitChanges(False):
+        if not layer.commitChanges(True):
             errors = '; '.join(layer.commitErrors())
             layer.rollBack()
             raise LabelStorageError(
@@ -403,7 +431,7 @@ class LabelStorage:
         layer = self.labels_layer or self.load_labels_layer()
         if not layer.startEditing():
             raise LabelStorageError(
-                'Не вдалося увімкнути редагування таблиці підписів.')
+                'Не вдалося увімкнути редагування центральної таблиці.')
 
         layer.beginEditCommand('topo_ua: видалення запису підпису')
         if not layer.deleteFeature(record['fid']):
@@ -413,7 +441,7 @@ class LabelStorage:
                 'Не вдалося видалити запис підпису.')
         layer.endEditCommand()
 
-        if not layer.commitChanges(False):
+        if not layer.commitChanges(True):
             errors = '; '.join(layer.commitErrors())
             layer.rollBack()
             raise LabelStorageError(
@@ -421,7 +449,31 @@ class LabelStorage:
         self.labels_layer = None
         return True
 
-    def transform_point(self, point, source_crs, dest_crs):
+    def cleanup_orphans(self):
+        existing_feature_ids = {
+            self.feature_id_for_feature(feature)
+            for feature in self.main_layer.getFeatures()
+        }
+        orphan_records = [
+            record for record in self.list_records()
+            if record['feature_id'] not in existing_feature_ids
+        ]
+        deleted = 0
+        for record in orphan_records:
+            if self.delete_record(
+                    record['feature_id'], record['label_id']):
+                deleted += 1
+        return deleted
+
+    def _to_storage_point(self, point):
+        if not isinstance(point, QgsPointXY):
+            point = QgsPointXY(point)
+        source_crs = self.main_layer.crs()
+        storage_crs = QgsProject.instance().crs()
+        return self.transform_point(point, source_crs, storage_crs)
+
+    @staticmethod
+    def transform_point(point, source_crs, dest_crs):
         if not isinstance(point, QgsPointXY):
             point = QgsPointXY(point)
         if source_crs == dest_crs:
@@ -432,3 +484,61 @@ class LabelStorage:
             QgsProject.instance(),
         )
         return transform.transform(point)
+
+    def _migrate_legacy_table(self):
+        legacy_name = f'{self.main_table_name}_labels'
+        try:
+            with self._connect_sqlite(self.gpkg_path) as connection:
+                exists = connection.execute(
+                    "SELECT 1 FROM sqlite_master "
+                    "WHERE type = 'table' AND name = ?",
+                    (legacy_name,),
+                ).fetchone()
+        except sqlite3.Error as error:
+            raise LabelStorageError(
+                f'Не вдалося перевірити стару таблицю {legacy_name}: '
+                f'{error}')
+        if exists is None:
+            return
+
+        legacy = QgsVectorLayer(
+            f'{self.gpkg_path}|layername={legacy_name}',
+            legacy_name,
+            'ogr',
+        )
+        if not legacy.isValid():
+            raise LabelStorageError(
+                f'Не вдалося завантажити стару таблицю {legacy_name}.')
+
+        migrated = 0
+        for feature in legacy.getFeatures():
+            feature_id = str(feature['feature_id'])
+            label_id = str(feature['label_id'] or '').strip()
+            if not label_id or self.get_record(feature_id, label_id):
+                continue
+            point = None
+            if feature.hasGeometry() and not feature.geometry().isNull():
+                point = self.transform_point(
+                    feature.geometry().asPoint(),
+                    legacy.crs(),
+                    QgsProject.instance().crs(),
+                )
+            self.create_record(
+                feature_id,
+                label_id,
+                point=point,
+                rotation_deg=self._field_value(
+                    feature, legacy.fields(), 'rotation_deg'),
+                font_size_mm=self._field_value(
+                    feature, legacy.fields(), 'font_size_mm'),
+            )
+            migrated += 1
+
+        if migrated:
+            QgsProject.instance().writeEntry(
+                'topo_ua', 'label_migration_count',
+                str(migrated))
+
+
+def _quote_sql(value):
+    return "'" + str(value).replace("'", "''") + "'"
