@@ -24,6 +24,7 @@ from qgis.core import (
 
 from .font_manager import load_embedded_fonts
 from .layer_manager import TopoUaLayerManager
+from .label_edit_tool import LabelEditMapTool
 from .label_overrides import LabelOverrideManager
 from .label_storage import LabelStorage, LabelStorageError
 from .topo_ua_dockwidget import TopoUaDockWidget
@@ -84,6 +85,8 @@ class TopoUa:
         self._canvas = iface.mapCanvas()
         self.label_override_manager = LabelOverrideManager()
         self.label_override_manager.register()
+        self._label_edit_tool = LabelEditMapTool(self._canvas, self)
+        self._label_edit_active = False
         project = QgsProject.instance()
         project.layerWasAdded.connect(self._on_label_layer_added)
         project.layersWillBeRemoved.connect(self._on_label_layers_removed)
@@ -91,6 +94,7 @@ class TopoUa:
             self.label_override_manager.apply_to_layer(layer)
         self._canvas.contextMenuAboutToShow.connect(
             self._add_reverse_context_action)
+        self._canvas.mapToolSet.connect(self._on_canvas_map_tool_set)
 
     def initGui(self):
         self.action = QAction(
@@ -123,6 +127,10 @@ class TopoUa:
         if self.label_override_manager:
             self.label_override_manager.unregister()
             self.label_override_manager = None
+        if self._label_edit_tool is not None:
+            if self._label_edit_active:
+                self._label_edit_tool.deactivate()
+            self._label_edit_tool = None
         if self.layer_manager:
             self.layer_manager.unload()
             self.layer_manager = None
@@ -653,6 +661,139 @@ class TopoUa:
         layer.triggerRepaint()
         if self._canvas is not None:
             self._canvas.refresh()
+
+    # ------------------------------------------------------------------
+    # Інтерактивне редагування підпису (сітка 3x3)
+    # ------------------------------------------------------------------
+
+    def start_label_edit(self, layer, feature_id, label_id, label_geometry):
+        """Активує інструмент інтерактивного редагування підпису."""
+        if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
+            return False
+        if self._label_edit_active:
+            return False
+
+        ok = self._label_edit_tool.set_label_context(
+            layer, feature_id, label_id, label_geometry)
+        if not ok:
+            return False
+
+        self._label_edit_active = True
+        self._canvas.setMapTool(self._label_edit_tool)
+        self._label_edit_tool.activate()
+        return True
+
+    def stop_label_edit(self):
+        """Деактивує інструмент інтерактивного редагування."""
+        if not self._label_edit_active:
+            return
+        self._label_edit_active = False
+        self._label_edit_tool.deactivate()
+        if self._canvas is not None:
+            self._canvas.unsetMapTool(self._label_edit_tool)
+
+    # ------------------------------------------------------------------
+    # Контекстне меню: інтерактивне редагування
+    # ------------------------------------------------------------------
+
+    def _add_label_record_actions(
+            self, record_menu, target_layer,
+            feature_id, label_id, record):
+
+        point_action = record_menu.addAction(
+            'Задати положення X/Y')
+        point_action.triggered.connect(
+            lambda checked=False:
+            self._set_label_record_point(
+                target_layer, feature_id, label_id))
+
+        angle_action = record_menu.addAction(
+            'Задати кут повороту')
+        angle_action.triggered.connect(
+            lambda checked=False:
+            self._set_label_record_angle(
+                target_layer, feature_id, label_id))
+
+        size_action = record_menu.addAction(
+            'Задати кегль у мм')
+        size_action.triggered.connect(
+            lambda checked=False:
+            self._set_label_record_size(
+                target_layer, feature_id, label_id))
+
+        if record is None:
+            return
+
+        record_menu.addSeparator()
+        clear_point_action = record_menu.addAction(
+            'Очистити положення')
+        clear_point_action.triggered.connect(
+            lambda checked=False:
+            self._update_label_record(
+                target_layer, feature_id, label_id,
+                point=None))
+
+        clear_angle_action = record_menu.addAction(
+            'Очистити кут')
+        clear_angle_action.triggered.connect(
+            lambda checked=False:
+            self._update_label_record(
+                target_layer, feature_id, label_id,
+                rotation_deg=None))
+
+        clear_size_action = record_menu.addAction(
+            'Очистити кегль')
+        clear_size_action.triggered.connect(
+            lambda checked=False:
+            self._update_label_record(
+                target_layer, feature_id, label_id,
+                font_size_mm=None))
+
+        record_menu.addSeparator()
+        delete_action = record_menu.addAction(
+            'Скинути всі індивідуальні параметри')
+        delete_action.triggered.connect(
+            lambda checked=False:
+            self._delete_label_record(
+                target_layer, feature_id, label_id))
+
+        record_menu.addSeparator()
+        edit_action = record_menu.addAction(
+            'Редагувати на карті (переміщення / оборот / кегль)')
+        edit_action.triggered.connect(
+            lambda checked=False:
+            self._start_interactive_label_edit(
+                target_layer, feature_id, label_id))
+
+    def _start_interactive_label_edit(self, layer, feature_id, label_id):
+        """Запускає інтерактивне редагування підпису на полотні."""
+        label_pos = self._find_label_position(layer, feature_id, label_id)
+        if label_pos is None:
+            return
+        self.start_label_edit(layer, feature_id, label_id, label_pos)
+
+    def _find_label_position(self, layer, feature_id, label_id):
+        """Знаходить QgsLabelPosition для заданого feature і label_id."""
+        results = self._canvas.labelingResults(False)
+        if results is None:
+            return None
+        for position in results.allLabels():
+            if position.isUnplaced:
+                continue
+            if position.layerID != layer.id():
+                continue
+            if position.featureId != feature_id:
+                continue
+            provider_id = str(position.providerID or '').strip()
+            pos_label_id = provider_id or 'simple'
+            if pos_label_id == label_id:
+                return position
+        return None
+
+    def _on_canvas_map_tool_set(self, new_tool, old_tool):
+        """Деактивує інструмент редагування підписів при переключенні інструменту мапи."""
+        if self._label_edit_active and new_tool is not self._label_edit_tool:
+            self.stop_label_edit()
 
     @staticmethod
     def _reversed_geometry(geometry):

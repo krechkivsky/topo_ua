@@ -358,7 +358,28 @@
           <dd_properties>
             <Option type="Map">
               <Option name="name" type="QString" value=""/>
-              <Option name="properties"/>
+              <Option name="properties" type="Map">
+                <Option name="LabelRotation" type="Map">
+                  <Option name="active" type="bool" value="true"/>
+                  <Option name="expression" type="QString" value="topo_ua_label_override('rotation', '{55c96b7c-8d35-432d-8442-deff467770bc}', attribute('fid'), '20____________________2c3250b6_2a88_412e_97f9_2db5143e75b2')"/>
+                  <Option name="type" type="int" value="3"/>
+                </Option>
+                <Option name="PositionX" type="Map">
+                  <Option name="active" type="bool" value="true"/>
+                  <Option name="expression" type="QString" value="topo_ua_label_override('position_x', '{55c96b7c-8d35-432d-8442-deff467770bc}', attribute('fid'), '20____________________2c3250b6_2a88_412e_97f9_2db5143e75b2')"/>
+                  <Option name="type" type="int" value="3"/>
+                </Option>
+                <Option name="PositionY" type="Map">
+                  <Option name="active" type="bool" value="true"/>
+                  <Option name="expression" type="QString" value="topo_ua_label_override('position_y', '{55c96b7c-8d35-432d-8442-deff467770bc}', attribute('fid'), '20____________________2c3250b6_2a88_412e_97f9_2db5143e75b2')"/>
+                  <Option name="type" type="int" value="3"/>
+                </Option>
+                <Option name="Size" type="Map">
+                  <Option name="active" type="bool" value="true"/>
+                  <Option name="expression" type="QString" value="topo_ua_label_override('size', '{55c96b7c-8d35-432d-8442-deff467770bc}', attribute('fid'), '20____________________2c3250b6_2a88_412e_97f9_2db5143e75b2')"/>
+                  <Option name="type" type="int" value="3"/>
+                </Option>
+              </Option>
               <Option name="type" type="QString" value="collection"/>
             </Option>
           </dd_properties>
@@ -482,7 +503,28 @@
           <dd_properties>
             <Option type="Map">
               <Option name="name" type="QString" value=""/>
-              <Option name="properties"/>
+              <Option name="properties" type="Map">
+                <Option name="LabelRotation" type="Map">
+                  <Option name="active" type="bool" value="true"/>
+                  <Option name="expression" type="QString" value="topo_ua_label_override('rotation', '{85012e8d-4a84-4dd1-b275-4b220f76dcab}', attribute('fid'), '20____________________2c3250b6_2a88_412e_97f9_2db5143e75b2')"/>
+                  <Option name="type" type="int" value="3"/>
+                </Option>
+                <Option name="PositionX" type="Map">
+                  <Option name="active" type="bool" value="true"/>
+                  <Option name="expression" type="QString" value="topo_ua_label_override('position_x', '{85012e8d-4a84-4dd1-b275-4b220f76dcab}', attribute('fid'), '20____________________2c3250b6_2a88_412e_97f9_2db5143e75b2')"/>
+                  <Option name="type" type="int" value="3"/>
+                </Option>
+                <Option name="PositionY" type="Map">
+                  <Option name="active" type="bool" value="true"/>
+                  <Option name="expression" type="QString" value="topo_ua_label_override('position_y', '{85012e8d-4a84-4dd1-b275-4b220f76dcab}', attribute('fid'), '20____________________2c3250b6_2a88_412e_97f9_2db5143e75b2')"/>
+                  <Option name="type" type="int" value="3"/>
+                </Option>
+                <Option name="Size" type="Map">
+                  <Option name="active" type="bool" value="true"/>
+                  <Option name="expression" type="QString" value="topo_ua_label_override('size', '{85012e8d-4a84-4dd1-b275-4b220f76dcab}', attribute('fid'), '20____________________2c3250b6_2a88_412e_97f9_2db5143e75b2')"/>
+                  <Option name="type" type="int" value="3"/>
+                </Option>
+              </Option>
               <Option name="type" type="QString" value="collection"/>
             </Option>
           </dd_properties>

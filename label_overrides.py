@@ -7,6 +7,7 @@ from qgis.core import (
     QgsRuleBasedLabeling,
     QgsVectorLayer,
 )
+from qgis.PyQt.QtCore import QTimer
 
 from .label_storage import LabelStorage, LabelStorageError
 
@@ -56,6 +57,7 @@ class LabelOverrideManager:
         self._connected_layers = set()
         self._applying_layers = set()
         self._style_slots = {}
+        self._style_change_suppress_count = {}
         self._registered = False
 
     def register(self):
@@ -105,6 +107,12 @@ class LabelOverrideManager:
                     labeling.setSettings(settings)
 
             layer.setLabeling(labeling)
+            self._style_change_suppress_count[layer.id()] = (
+                self._style_change_suppress_count.get(layer.id(), 0) + 1)
+            QTimer.singleShot(
+                0,
+                lambda lid=layer.id(): self._decrement_style_suppress(lid),
+            )
             self._states[layer.id()] = {
                 'layer': layer,
                 'storage': storage,
@@ -132,10 +140,17 @@ class LabelOverrideManager:
     def _on_style_changed(self, layer_id):
         if layer_id in self._applying_layers:
             return
+        if self._style_change_suppress_count.get(layer_id, 0) > 0:
+            return
         state = self._states.get(layer_id)
         if state is None:
             return
         self.apply_to_layer(state['layer'])
+
+    def _decrement_style_suppress(self, layer_id):
+        count = self._style_change_suppress_count.get(layer_id, 0)
+        if count > 0:
+            self._style_change_suppress_count[layer_id] = count - 1
 
     def record_changed(self, layer, feature_id, label_id, record):
         state = self._states.get(layer.id())
