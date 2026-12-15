@@ -11,6 +11,8 @@ from qgis.PyQt.QtWidgets import (
 )
 from qgis.PyQt.QtCore import Qt
 from qgis.core import (
+    QgsCoordinateTransform,
+    QgsFeature,
     QgsGeometry,
     QgsLineString,
     QgsMultiLineString,
@@ -18,6 +20,7 @@ from qgis.core import (
     QgsPolygon,
     QgsPointXY,
     QgsProject,
+    QgsVectorDataProvider,
     QgsVectorLayer,
     QgsWkbTypes,
 )
@@ -212,6 +215,7 @@ class TopoUa:
         self._add_label_storage_context_actions(menu, layer)
         self._add_label_lifecycle_context_actions(
             menu, layer, feature)
+        self._add_change_layer_submenu(menu)
 
     def _add_label_storage_context_actions(self, menu, layer):
         if not isinstance(layer, QgsVectorLayer):
@@ -368,6 +372,348 @@ class TopoUa:
             self._cleanup_orphan_label_records(target_layer))
 
         menu.addMenu(lifecycle_menu)
+
+    # ------------------------------------------------------------------
+    # Контекстне меню канваса: «Змінити шар»
+    # ------------------------------------------------------------------
+
+    def _add_change_layer_submenu(self, menu):
+        """Додає пункт «Змінити шар» з підменю до контекстного меню канваса."""
+        change_layer_menu = QMenu('Змінити шар', menu)
+        change_layer_menu.aboutToShow.connect(
+            lambda: self._populate_change_layer_submenu(change_layer_menu))
+        menu.addMenu(change_layer_menu)
+
+    def _populate_change_layer_submenu(self, submenu):
+        """Динамічно заповнює підменю списком сумісних цільових шарів.
+
+        Викликається сигналом aboutToShow перед кожним відкриттям підменю.
+        """
+        submenu.clear()
+
+        layer_features_pairs = self._find_selected_features()
+        if layer_features_pairs is None:
+            action = submenu.addAction('Немає виділених об\'єктів')
+            action.setEnabled(False)
+            return
+
+        if len(layer_features_pairs) > 1:
+            action = submenu.addAction(
+                'Виділення у декількох шарах — операція заборонена')
+            action.setEnabled(False)
+            return
+
+        source_layer, selected_features = layer_features_pairs[0]
+
+        target_layers = self._find_compatible_target_layers(source_layer)
+
+        if not target_layers:
+            action = submenu.addAction('Немає сумісних шарів')
+            action.setEnabled(False)
+            return
+
+        for target_layer in target_layers:
+            action = submenu.addAction(target_layer.name())
+            action.setData(target_layer.id())
+            action.triggered.connect(
+                lambda checked=False, tl=target_layer:
+                self._execute_change_layer(tl))
+
+    def _find_selected_features(self):
+        """Збирає всі виділені об'єкти з усіх векторних шарів проєкту.
+
+        Returns:
+            list[(QgsVectorLayer, list[QgsFeature])] — пари шарів і їх
+                виділених об'єктів;
+            None — виділення відсутнє.
+        """
+        result = []
+        for layer in QgsProject.instance().mapLayers().values():
+            if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
+                continue
+            selected = list(layer.selectedFeatures())
+            if len(selected) > 0:
+                result.append((layer, selected))
+        if len(result) == 0:
+            return None
+        return result
+
+    @staticmethod
+    def _geometry_type_key(layer):
+        """Формує ключ типу геометрії шару для порівняння сумісності.
+
+        Returns:
+            tuple(base_type, is_multi, has_z, has_m)
+        """
+        wkb = layer.wkbType()
+        return (
+            QgsWkbTypes.flatType(wkb),
+            QgsWkbTypes.isMultiType(wkb),
+            QgsWkbTypes.hasZ(wkb),
+            QgsWkbTypes.hasM(wkb),
+        )
+
+    def _find_compatible_target_layers(self, source_layer):
+        """Знаходить векторні шари, сумісні з вихідним шаром для перенесення.
+
+        Критерії:
+        - векторний шар;
+        - відрізняється від вихідного;
+        - ідентичний тип геометрії (сімейство, single/multi, Z, M);
+        - підтримує додавання об'єктів (AddFeatures);
+        - доступний для редагування.
+        """
+        source_key = self._geometry_type_key(source_layer)
+        targets = []
+        for layer in QgsProject.instance().mapLayers().values():
+            if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
+                continue
+            if layer.id() == source_layer.id():
+                continue
+            if self._geometry_type_key(layer) != source_key:
+                continue
+            caps = layer.dataProvider().capabilities()
+            if not (caps & QgsVectorDataProvider.AddFeatures):
+                continue
+            if not layer.isEditable():
+                continue
+            targets.append(layer)
+        return targets
+
+    def _execute_change_layer(self, target_layer):
+        """Виконує перенесення геометрій з вихідного шару на цільовий.
+
+        Перевіряє актуальність вихідного шару та виділення, копіює виключно
+        геометрію (включаючи Z/M), трансформує CRS за потреби, додає об'єкти
+        до цільового шару та видаляє вихідні об'єкти лише після успішного
+        додавання всіх нових об'єктів.
+        """
+        # 3.1. Повторна перевірка вихідного шару та виділення
+        layer_features_pairs = self._find_selected_features()
+        if layer_features_pairs is None:
+            QMessageBox.warning(
+                self.iface.mainWindow(),
+                'Змінити шар',
+                'Виділення відсутнє. Виберіть об\'єкти на полотні перед '
+                'викликом команди.')
+            return
+        if len(layer_features_pairs) > 1:
+            QMessageBox.warning(
+                self.iface.mainWindow(),
+                'Змінити шар',
+                'Виділені об\'єкти знаходяться у декількох шарах. '
+                'Перенесення можливе лише з одного вихідного шару.')
+            return
+
+        source_layer, selected_features = layer_features_pairs[0]
+
+        # Переконатися, що вихідний шар ще існує та активний
+        if not source_layer.isValid():
+            QMessageBox.warning(
+                self.iface.mainWindow(),
+                'Змінити шар',
+                f'Вихідний шар "{source_layer.name()}" більше не дійсний.')
+            return
+
+        # 3.1. Перевірити сумісність із вибраним цільовим шаром
+        if not target_layer.isValid():
+            QMessageBox.warning(
+                self.iface.mainWindow(),
+                'Змінити шар',
+                f'Цільовий шар "{target_layer.name()}" більше не дійсний.')
+            return
+
+        source_key = self._geometry_type_key(source_layer)
+        target_key = self._geometry_type_key(target_layer)
+        if source_key != target_key:
+            QMessageBox.warning(
+                self.iface.mainWindow(),
+                'Змінити шар',
+                f'Несумісні типи геометрії між вихідним шаром '
+                f'"{source_layer.name()}" і цільовим шаром '
+                f'"{target_layer.name()}".')
+            return
+
+        caps = target_layer.dataProvider().capabilities()
+        if not (caps & QgsVectorDataProvider.AddFeatures):
+            QMessageBox.warning(
+                self.iface.mainWindow(),
+                'Змінити шар',
+                f'Цільовий шар "{target_layer.name()}" не підтримує '
+                f'додавання об\'єктів.')
+            return
+
+        if not selected_features:
+            QMessageBox.warning(
+                self.iface.mainWindow(),
+                'Змінити шар',
+                f'Вихідний шар "{source_layer.name()}" не містить '
+                f'виділених об\'єктів.')
+            return
+
+        # 3.2. Підготовка геометрій (незалежні копії, тільки геометрія,
+        #      збереження Z/M, трансформація CRS за потреби)
+        source_crs = source_layer.crs()
+        target_crs = target_layer.crs()
+        needs_transform = source_crs != target_crs
+
+        transform = None
+        if needs_transform:
+            transform = QgsCoordinateTransform(
+                source_crs, target_crs, QgsProject.instance()
+            )
+
+        new_features = []
+        for source_feature in selected_features:
+            geom = QgsGeometry(source_feature.geometry())
+            if geom is None or geom.isNull():
+                QMessageBox.warning(
+                    self.iface.mainWindow(),
+                    'Змінити шар',
+                    f'Об\'єкт {source_feature.id()} у шарі '
+                    f'"{source_layer.name()}" не має геометрії.')
+                return
+
+            if needs_transform and transform is not None:
+                try:
+                    geom.transform(transform)
+                except Exception as transform_error:
+                    QMessageBox.warning(
+                        self.iface.mainWindow(),
+                        'Змінити шар',
+                        f'Помилка трансформації CRS для об\'єкта '
+                        f'{source_feature.id()}:\n{transform_error}')
+                    return
+
+                # Переконатися, що трансформація не спричинила втрати Z/M
+                source_has_z = QgsWkbTypes.hasZ(source_feature.geometry().wkbType())
+                source_has_m = QgsWkbTypes.hasM(source_feature.geometry().wkbType())
+                if source_has_z and not geom.hasZ():
+                    QMessageBox.warning(
+                        self.iface.mainWindow(),
+                        'Змінити шар',
+                        f'Трансформація CRS втрачає Z-координати для об\'єкта '
+                        f'{source_feature.id()}. Операція скасована.')
+                    return
+                if source_has_m and not geom.hasM():
+                    QMessageBox.warning(
+                        self.iface.mainWindow(),
+                        'Змінити шар',
+                        f'Трансформація CRS втрачає M-координати для об\'єкта '
+                        f'{source_feature.id()}. Операція скасована.')
+                    return
+
+            new_feature = QgsFeature()
+            new_feature.setGeometry(geom)
+            new_features.append(new_feature)
+
+        if not new_features:
+            QMessageBox.warning(
+                self.iface.mainWindow(),
+                'Змінити шар',
+                'Немає об\'єктів з коректною геометрією для перенесення.')
+            return
+
+        # 3.3. Додавання до цільового шару (Undo/Redo блоки на обох шарах)
+        source_layer.beginEditCommand('Перенесення геометрій')
+        target_layer.beginEditCommand('Перенесення геометрій')
+
+        try:
+            add_result = target_layer.dataProvider().addFeatures(new_features)
+            if isinstance(add_result, bool):
+                if not add_result:
+                    target_layer.destroyEditCommand()
+                    source_layer.destroyEditCommand()
+                    QMessageBox.warning(
+                        self.iface.mainWindow(),
+                        'Змінити шар',
+                        f'Не вдалося додати об\'єкти до цільового шару '
+                        f'"{target_layer.name()}".')
+                    return
+                added_ids = None  # QGIS 4 addFeatures повертає bool без ID
+            elif isinstance(add_result, (list, tuple)):
+                if len(add_result) == 0:
+                    added_ids = []
+                elif isinstance(add_result[0], bool):
+                    if not add_result[0]:
+                        target_layer.destroyEditCommand()
+                        source_layer.destroyEditCommand()
+                        QMessageBox.warning(
+                            self.iface.mainWindow(),
+                            'Змінити шар',
+                            f'Не вдалося додати об\'єкти до цільового шару '
+                            f'"{target_layer.name()}".')
+                        return
+                    if len(add_result) > 1 and add_result[1] is not None:
+                        added_ids = [f.id() for f in add_result[1]]
+                    else:
+                        added_ids = None
+                else:
+                    added_ids = [
+                        int(f.id()) if hasattr(f, 'id') else int(f)
+                        for f in add_result
+                    ]
+            else:
+                added_ids = None
+
+            added_count = (
+                len(added_ids) if added_ids is not None
+                else len(new_features))
+            if added_count != len(new_features):
+                target_layer.destroyEditCommand()
+                source_layer.destroyEditCommand()
+                QMessageBox.warning(
+                    self.iface.mainWindow(),
+                    'Змінити шар',
+                    f'Не вдалося додати всі об\'єкти до цільового шару '
+                    f'"{target_layer.name()}".\n'
+                    f'Додано: {added_count} з {len(new_features)}.')
+                return
+
+            # 3.4. Видалення з вихідного шару лише після успішного додавання
+            source_fids = [f.id() for f in selected_features]
+            delete_ok = source_layer.deleteFeatures(source_fids)
+            if not delete_ok:
+                # Відкат: видаляємо додані об'єкти з цільового шару
+                if added_ids is not None:
+                    target_layer.dataProvider().deleteFeatures(added_ids)
+                target_layer.destroyEditCommand()
+                source_layer.destroyEditCommand()
+                rollback_note = (
+                    'Додавання до цільового шару скасовано.'
+                    if added_ids is not None
+                    else 'Додавання до цільового шару не може бути '
+                         'автоматично скасовано (ID об\'єктів невідомі).')
+                QMessageBox.warning(
+                    self.iface.mainWindow(),
+                    'Змінити шар',
+                    f'Не вдалося видалити вихідні об\'єкти зі шару '
+                    f'"{source_layer.name()}".\n{rollback_note}')
+                return
+
+            source_layer.endEditCommand()
+            target_layer.endEditCommand()
+
+            source_layer.removeSelection()
+            source_layer.triggerRepaint()
+            target_layer.triggerRepaint()
+
+            QMessageBox.information(
+                self.iface.mainWindow(),
+                'Змінити шар',
+                f'Геометрії успішно перенесені.\n'
+                f'Вихідний шар: "{source_layer.name()}"\n'
+                f'Цільовий шар: "{target_layer.name()}"\n'
+                f'Перенесено об\'єктів: {added_count}')
+
+        except Exception as error:
+            target_layer.destroyEditCommand()
+            source_layer.destroyEditCommand()
+            QMessageBox.warning(
+                self.iface.mainWindow(),
+                'Змінити шар',
+                f'Помилка при перенесенні геометрій:\n{error}')
+            raise
 
     def _rendered_labels_for_feature(self, layer, feature):
         results = self._canvas.labelingResults(False)

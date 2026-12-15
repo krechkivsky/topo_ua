@@ -1,0 +1,10 @@
+{
+  "name": "307.3 Горизонталі додаткові",
+  "geometry": "LineString",
+  "fields": [
+    {
+      "name": "Висота",
+      "type": "string"
+    }
+  ]
+}
