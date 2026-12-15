@@ -26,7 +26,10 @@ from qgis.core import (
 )
 
 from .font_manager import load_embedded_fonts
-from .layer_manager import TopoUaLayerManager
+from .layer_manager import (
+    TopoUaLayerManager,
+    normalize_geometry_to_multi_zm,
+)
 from .label_edit_tool import LabelEditMapTool
 from .label_overrides import LabelOverrideManager
 from .label_storage import LabelStorage, LabelStorageError
@@ -374,12 +377,12 @@ class TopoUa:
         menu.addMenu(lifecycle_menu)
 
     # ------------------------------------------------------------------
-    # Контекстне меню канваса: «Змінити шар»
+    # Контекстне меню канваса: «Скопіювати в...»
     # ------------------------------------------------------------------
 
     def _add_change_layer_submenu(self, menu):
-        """Додає пункт «Змінити шар» з підменю до контекстного меню канваса."""
-        change_layer_menu = QMenu('Змінити шар', menu)
+        """Додає пункт «Скопіювати в...» з підменю до контекстного меню канваса."""
+        change_layer_menu = QMenu('Скопіювати в...', menu)
         change_layer_menu.aboutToShow.connect(
             lambda: self._populate_change_layer_submenu(change_layer_menu))
         menu.addMenu(change_layer_menu)
@@ -453,56 +456,61 @@ class TopoUa:
             QgsWkbTypes.hasM(wkb),
         )
 
+    @staticmethod
+    def _geometry_category(layer):
+        """Повертає геометричну категорію шару (Point/LineString/Polygon).
+
+        Дозволяє порівнювати шари за категорією, ігноруючи відмінності
+        Single/Multi та наявності Z/M.
+        """
+        return QgsWkbTypes.flatType(layer.wkbType())
+
     def _find_compatible_target_layers(self, source_layer):
-        """Знаходить векторні шари, сумісні з вихідним шаром для перенесення.
+        """Знаходить векторні шари, сумісні з вихідним шаром для копіювання.
 
         Критерії:
         - векторний шар;
         - відрізняється від вихідного;
-        - ідентичний тип геометрії (сімейство, single/multi, Z, M);
-        - підтримує додавання об'єктів (AddFeatures);
-        - доступний для редагування.
+        - однакова геометрична категорія (Point/LineString/Polygon);
+        - підтримує додавання об'єктів (AddFeatures).
         """
-        source_key = self._geometry_type_key(source_layer)
+        source_category = self._geometry_category(source_layer)
         targets = []
         for layer in QgsProject.instance().mapLayers().values():
             if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
                 continue
             if layer.id() == source_layer.id():
                 continue
-            if self._geometry_type_key(layer) != source_key:
+            if self._geometry_category(layer) != source_category:
                 continue
             caps = layer.dataProvider().capabilities()
             if not (caps & QgsVectorDataProvider.AddFeatures):
-                continue
-            if not layer.isEditable():
                 continue
             targets.append(layer)
         return targets
 
     def _execute_change_layer(self, target_layer):
-        """Виконує перенесення геометрій з вихідного шару на цільовий.
+        """Виконує копіювання об'єктів з вихідного шару на цільовий.
 
         Перевіряє актуальність вихідного шару та виділення, копіює виключно
         геометрію (включаючи Z/M), трансформує CRS за потреби, додає об'єкти
-        до цільового шару та видаляє вихідні об'єкти лише після успішного
-        додавання всіх нових об'єктів.
+        до цільового шару. Вихідні об'єкти не видаляються.
         """
         # 3.1. Повторна перевірка вихідного шару та виділення
         layer_features_pairs = self._find_selected_features()
         if layer_features_pairs is None:
             QMessageBox.warning(
                 self.iface.mainWindow(),
-                'Змінити шар',
+                'Скопіювати в...',
                 'Виділення відсутнє. Виберіть об\'єкти на полотні перед '
                 'викликом команди.')
             return
         if len(layer_features_pairs) > 1:
             QMessageBox.warning(
                 self.iface.mainWindow(),
-                'Змінити шар',
+                'Скопіювати в...',
                 'Виділені об\'єкти знаходяться у декількох шарах. '
-                'Перенесення можливе лише з одного вихідного шару.')
+                'Копіювання можливе лише з одного вихідного шару.')
             return
 
         source_layer, selected_features = layer_features_pairs[0]
@@ -511,7 +519,7 @@ class TopoUa:
         if not source_layer.isValid():
             QMessageBox.warning(
                 self.iface.mainWindow(),
-                'Змінити шар',
+                'Скопіювати в...',
                 f'Вихідний шар "{source_layer.name()}" більше не дійсний.')
             return
 
@@ -519,17 +527,17 @@ class TopoUa:
         if not target_layer.isValid():
             QMessageBox.warning(
                 self.iface.mainWindow(),
-                'Змінити шар',
+                'Скопіювати в...',
                 f'Цільовий шар "{target_layer.name()}" більше не дійсний.')
             return
 
-        source_key = self._geometry_type_key(source_layer)
-        target_key = self._geometry_type_key(target_layer)
-        if source_key != target_key:
+        source_category = self._geometry_category(source_layer)
+        target_category = self._geometry_category(target_layer)
+        if source_category != target_category:
             QMessageBox.warning(
                 self.iface.mainWindow(),
-                'Змінити шар',
-                f'Несумісні типи геометрії між вихідним шаром '
+                'Скопіювати в...',
+                f'Несумісні категорії геометрії між вихідним шаром '
                 f'"{source_layer.name()}" і цільовим шаром '
                 f'"{target_layer.name()}".')
             return
@@ -538,7 +546,7 @@ class TopoUa:
         if not (caps & QgsVectorDataProvider.AddFeatures):
             QMessageBox.warning(
                 self.iface.mainWindow(),
-                'Змінити шар',
+                'Скопіювати в...',
                 f'Цільовий шар "{target_layer.name()}" не підтримує '
                 f'додавання об\'єктів.')
             return
@@ -546,7 +554,7 @@ class TopoUa:
         if not selected_features:
             QMessageBox.warning(
                 self.iface.mainWindow(),
-                'Змінити шар',
+                'Скопіювати в...',
                 f'Вихідний шар "{source_layer.name()}" не містить '
                 f'виділених об\'єктів.')
             return
@@ -569,7 +577,7 @@ class TopoUa:
             if geom is None or geom.isNull():
                 QMessageBox.warning(
                     self.iface.mainWindow(),
-                    'Змінити шар',
+                    'Скопіювати в...',
                     f'Об\'єкт {source_feature.id()} у шарі '
                     f'"{source_layer.name()}" не має геометрії.')
                 return
@@ -580,7 +588,7 @@ class TopoUa:
                 except Exception as transform_error:
                     QMessageBox.warning(
                         self.iface.mainWindow(),
-                        'Змінити шар',
+                        'Скопіювати в...',
                         f'Помилка трансформації CRS для об\'єкта '
                         f'{source_feature.id()}:\n{transform_error}')
                     return
@@ -588,20 +596,31 @@ class TopoUa:
                 # Переконатися, що трансформація не спричинила втрати Z/M
                 source_has_z = QgsWkbTypes.hasZ(source_feature.geometry().wkbType())
                 source_has_m = QgsWkbTypes.hasM(source_feature.geometry().wkbType())
-                if source_has_z and not geom.hasZ():
+                if source_has_z and not QgsWkbTypes.hasZ(geom.wkbType()):
                     QMessageBox.warning(
                         self.iface.mainWindow(),
-                        'Змінити шар',
+                        'Скопіювати в...',
                         f'Трансформація CRS втрачає Z-координати для об\'єкта '
                         f'{source_feature.id()}. Операція скасована.')
                     return
-                if source_has_m and not geom.hasM():
+                if source_has_m and not QgsWkbTypes.hasM(geom.wkbType()):
                     QMessageBox.warning(
                         self.iface.mainWindow(),
-                        'Змінити шар',
+                        'Скопіювати в...',
                         f'Трансформація CRS втрачає M-координати для об\'єкта '
                         f'{source_feature.id()}. Операція скасована.')
                     return
+
+            # Нормалізувати геометрію на тип цільового шару (Multi*ZM)
+            geom, norm_error = normalize_geometry_to_multi_zm(
+                geom, target_layer.wkbType())
+            if norm_error is not None:
+                QMessageBox.warning(
+                    self.iface.mainWindow(),
+                    'Скопіювати в...',
+                    f'Не вдалося нормалізувати геометрію об\'єкта '
+                    f'{source_feature.id()}:\n{norm_error}')
+                return
 
             new_feature = QgsFeature()
             new_feature.setGeometry(geom)
@@ -610,13 +629,13 @@ class TopoUa:
         if not new_features:
             QMessageBox.warning(
                 self.iface.mainWindow(),
-                'Змінити шар',
-                'Немає об\'єктів з коректною геометрією для перенесення.')
+                'Скопіювати в...',
+                'Немає об\'єктів з коректною геометрією для копіювання.')
             return
 
-        # 3.3. Додавання до цільового шару (Undo/Redo блоки на обох шарах)
-        source_layer.beginEditCommand('Перенесення геометрій')
-        target_layer.beginEditCommand('Перенесення геометрій')
+        # 3.3. Додавання до цільового шару (Undo/Redo blok на обох шарах)
+        source_layer.beginEditCommand('Копіювання об\'єктів')
+        target_layer.beginEditCommand('Копіювання об\'єктів')
 
         try:
             add_result = target_layer.dataProvider().addFeatures(new_features)
@@ -626,11 +645,11 @@ class TopoUa:
                     source_layer.destroyEditCommand()
                     QMessageBox.warning(
                         self.iface.mainWindow(),
-                        'Змінити шар',
+                        'Скопіювати в...',
                         f'Не вдалося додати об\'єкти до цільового шару '
                         f'"{target_layer.name()}".')
                     return
-                added_ids = None  # QGIS 4 addFeatures повертає bool без ID
+                added_ids = None
             elif isinstance(add_result, (list, tuple)):
                 if len(add_result) == 0:
                     added_ids = []
@@ -640,7 +659,7 @@ class TopoUa:
                         source_layer.destroyEditCommand()
                         QMessageBox.warning(
                             self.iface.mainWindow(),
-                            'Змінити шар',
+                            'Скопіювати в...',
                             f'Не вдалося додати об\'єкти до цільового шару '
                             f'"{target_layer.name()}".')
                         return
@@ -664,55 +683,32 @@ class TopoUa:
                 source_layer.destroyEditCommand()
                 QMessageBox.warning(
                     self.iface.mainWindow(),
-                    'Змінити шар',
+                    'Скопіювати в...',
                     f'Не вдалося додати всі об\'єкти до цільового шару '
                     f'"{target_layer.name()}".\n'
                     f'Додано: {added_count} з {len(new_features)}.')
                 return
 
-            # 3.4. Видалення з вихідного шару лише після успішного додавання
-            source_fids = [f.id() for f in selected_features]
-            delete_ok = source_layer.deleteFeatures(source_fids)
-            if not delete_ok:
-                # Відкат: видаляємо додані об'єкти з цільового шару
-                if added_ids is not None:
-                    target_layer.dataProvider().deleteFeatures(added_ids)
-                target_layer.destroyEditCommand()
-                source_layer.destroyEditCommand()
-                rollback_note = (
-                    'Додавання до цільового шару скасовано.'
-                    if added_ids is not None
-                    else 'Додавання до цільового шару не може бути '
-                         'автоматично скасовано (ID об\'єктів невідомі).')
-                QMessageBox.warning(
-                    self.iface.mainWindow(),
-                    'Змінити шар',
-                    f'Не вдалося видалити вихідні об\'єкти зі шару '
-                    f'"{source_layer.name()}".\n{rollback_note}')
-                return
-
             source_layer.endEditCommand()
             target_layer.endEditCommand()
 
-            source_layer.removeSelection()
-            source_layer.triggerRepaint()
             target_layer.triggerRepaint()
 
             QMessageBox.information(
                 self.iface.mainWindow(),
-                'Змінити шар',
-                f'Геометрії успішно перенесені.\n'
+                'Скопіювати в...',
+                f'Об\'єкти скопійовано в цільовий шар.\n'
                 f'Вихідний шар: "{source_layer.name()}"\n'
                 f'Цільовий шар: "{target_layer.name()}"\n'
-                f'Перенесено об\'єктів: {added_count}')
+                f'Скопійовано об\'єктів: {added_count}')
 
         except Exception as error:
             target_layer.destroyEditCommand()
             source_layer.destroyEditCommand()
             QMessageBox.warning(
                 self.iface.mainWindow(),
-                'Змінити шар',
-                f'Помилка при перенесенні геометрій:\n{error}')
+                'Скопіювати в...',
+                f'Помилка при копіюванні об\'єктів:\n{error}')
             raise
 
     def _rendered_labels_for_feature(self, layer, feature):

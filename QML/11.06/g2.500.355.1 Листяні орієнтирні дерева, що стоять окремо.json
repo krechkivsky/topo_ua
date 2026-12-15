@@ -1,5 +1,5 @@
 {
   "name": "355.1 Листяні орієнтирні дерева, що стоять окремо",
-  "geometry": "Point",
+  "geometry": "MultiPointZM",
   "fields": []
 }

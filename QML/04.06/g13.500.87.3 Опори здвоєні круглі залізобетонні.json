@@ -1,5 +1,5 @@
 {
   "name": "87.3 Опори здвоєні круглі залізобетонні",
-  "geometry": "LineString",
+  "geometry": "MultiLineStringZM",
   "fields": []
 }

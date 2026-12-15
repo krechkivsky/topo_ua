@@ -1034,11 +1034,11 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         standard_selected = None
 
         # Ім'я стандартного шару для обраної геометрії
-        if geometry == QgsWkbTypes.Point:
+        if geometry == QgsWkbTypes.MultiPointZM:
             standard_name = 'Стандартний точковий шар'
-        elif geometry == QgsWkbTypes.LineString:
+        elif geometry == QgsWkbTypes.MultiLineStringZM:
             standard_name = 'Стандартний лінійний шар'
-        elif geometry == QgsWkbTypes.Polygon:
+        elif geometry == QgsWkbTypes.MultiPolygonZM:
             standard_name = 'Стандартний площинний шар'
         else:
             standard_name = None
@@ -1075,21 +1075,21 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             if source_layer.isValid():
                 renderer = source_layer.renderer()
                 if renderer is not None:
-                    if geometry == QgsWkbTypes.Point:
+                    if geometry == QgsWkbTypes.MultiPointZM:
                         symbol = QgsMarkerSymbol.createSimple({
                             'name': 'circle',
                             'color': '0,0,0',
                             'size': '0.2',
                         })
                         renderer.setSymbol(symbol)
-                    elif geometry == QgsWkbTypes.LineString:
+                    elif geometry == QgsWkbTypes.MultiLineStringZM:
                         symbol = QgsLineSymbol.createSimple({
                             'color': '0,0,0',
                             'width': '0.2',
                             'line_style': 'solid',
                         })
                         renderer.setSymbol(symbol)
-                    elif geometry == QgsWkbTypes.Polygon:
+                    elif geometry == QgsWkbTypes.MultiPolygonZM:
                         symbol = QgsFillSymbol.createSimple({
                             'color': '255,255,255,0',
                             'outline_color': '0,0,0',
@@ -1111,15 +1111,15 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
                 renderer = source_layer.renderer()
                 symbol = renderer.symbol()
                 if symbol is not None:
-                    if geometry == QgsWkbTypes.Point:
+                    if geometry == QgsWkbTypes.MultiPointZM:
                         symbol.setColor(QtGui.QColor('0,0,0'))
-                    elif geometry == QgsWkbTypes.LineString:
+                    elif geometry == QgsWkbTypes.MultiLineStringZM:
                         symbol.setColor(QtGui.QColor('0,0,0'))
                         try:
                             symbol.setWidth(0.2)
                         except AttributeError:
                             pass
-                    elif geometry == QgsWkbTypes.Polygon:
+                    elif geometry == QgsWkbTypes.MultiPolygonZM:
                         symbol.setColor(QtGui.QColor('0,0,0'))
                         try:
                             symbol.setOutlineColor(QtGui.QColor('0,0,0'))
@@ -1185,11 +1185,11 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             dialog.accept()
 
         btn_point.clicked.connect(
-            lambda: pick(QgsWkbTypes.Point))
+            lambda: pick(QgsWkbTypes.MultiPointZM))
         btn_line.clicked.connect(
-            lambda: pick(QgsWkbTypes.LineString))
+            lambda: pick(QgsWkbTypes.MultiLineStringZM))
         btn_polygon.clicked.connect(
-            lambda: pick(QgsWkbTypes.Polygon))
+            lambda: pick(QgsWkbTypes.MultiPolygonZM))
 
         button_layout.addWidget(btn_point)
         button_layout.addWidget(btn_line)

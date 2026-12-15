@@ -10,8 +10,15 @@ from qgis.core import (
     Qgis,
     QgsCoordinateTransformContext,
     QgsField,
+    QgsGeometry,
+    QgsLineString,
     QgsMapLayer,
     QgsMessageLog,
+    QgsMultiLineString,
+    QgsMultiPoint,
+    QgsMultiPolygon,
+    QgsPoint,
+    QgsPolygon,
     QgsProject,
     QgsVectorFileWriter,
     QgsVectorLayer,
@@ -33,6 +40,129 @@ def _debug(message):
 _QML_NAME_RE = re.compile(
     r'^g(?P<group>[^.]+)\.(?P<scale>\d+)\.(?P<name>.+)\.qml$')
 _VALID_SCALES = ('500', '1000', '2000', '5000')
+
+
+# ------------------------------------------------------------------
+# Нормалізація геометрії на Multi*ZM типи
+# ------------------------------------------------------------------
+
+def normalize_geometry_to_multi_zm(geometry, target_wkb_type):
+    """
+    Нормалізує геометрію на Multi*ZM тип за цільовою категорією.
+
+    Args:
+        geometry: QgsGeometry - вхідна геометрія.
+        target_wkb_type: int - цільовий WKB тип (MultiPointZM,
+            MultiLineStringZM, MultiPolygonZM).
+
+    Returns:
+        tuple: (QgsGeometry | None, str | None) — нормалізована геометрія
+            або None з повідомленням про помилку.
+    """
+    if geometry is None or geometry.isNull():
+        return None, "Геометрія є порожньою або некоректною."
+
+    source_wkb = geometry.wkbType()
+    source_base = QgsWkbTypes.flatType(source_wkb)
+    target_base = QgsWkbTypes.flatType(target_wkb_type)
+
+    category_map = {
+        QgsWkbTypes.Point: 'point',
+        QgsWkbTypes.MultiPoint: 'point',
+        QgsWkbTypes.LineString: 'line',
+        QgsWkbTypes.MultiLineString: 'line',
+        QgsWkbTypes.Polygon: 'polygon',
+        QgsWkbTypes.MultiPolygon: 'polygon',
+    }
+
+    source_category = category_map.get(source_base)
+    target_category = category_map.get(target_base)
+
+    if source_category is None:
+        return None, (
+            f"Невідомий тип геометрії джерела: "
+            f"{QgsWkbTypes.displayString(source_wkb)}"
+        )
+    if target_category is None:
+        return None, (
+            f"Невідомий цільовий тип геометрії: "
+            f"{QgsWkbTypes.displayString(target_wkb_type)}"
+        )
+    if source_category != target_category:
+        return None, (
+            f"Несумісні категорії геометрії: джерело '{source_category}', "
+            f"ціль '{target_category}'."
+        )
+
+    # Перетворення на багаточастину тип (зберігає існуючі Z/M)
+    geom = QgsGeometry(geometry)
+    if not QgsWkbTypes.isMultiType(geom.wkbType()):
+        if not geom.convertToMultiType():
+            return None, (
+                "Не вдалося перетворити геометрію на багаточастину форму."
+            )
+        if geom.isNull():
+            return None, (
+                "Не вдалося перетворити геометрію на багаточастину форму."
+            )
+
+    # Крок 1: Додати Z/M якщо цільовий тип вимагає, а джерело не має
+    target_has_z = QgsWkbTypes.hasZ(target_wkb_type)
+    target_has_m = QgsWkbTypes.hasM(target_wkb_type)
+
+    if target_has_z and not QgsWkbTypes.hasZ(geom.wkbType()):
+        abstract = geom.constGet().clone()
+        abstract.addZValue(0.0)
+        geom = QgsGeometry(abstract)
+        if geom is None or geom.isNull():
+            return None, "Не вдалося додати Z-координати до геометрії."
+
+    if target_has_m and not QgsWkbTypes.hasM(geom.wkbType()):
+        abstract = geom.constGet().clone()
+        abstract.addMValue(0.0)
+        geom = QgsGeometry(abstract)
+        if geom is None or geom.isNull():
+            return None, "Не вдалося додати M-координати до геометрії."
+
+    # Крок 2: Перетворити на багаточастину тип (зберігає Z/M)
+    if not QgsWkbTypes.isMultiType(geom.wkbType()):
+        if not geom.convertToMultiType():
+            return None, (
+                "Не вдалося перетворити геометрію на багаточастину форму."
+            )
+        if geom.isNull():
+            return None, (
+                "Не вдалося перетворити геометрію на багаточастину форму."
+            )
+
+    return geom, None
+
+
+def geometry_string_to_multi_zm_wkb(geometry_str):
+    """
+    Перетворює рядок типу геометрії (наприклад, 'Point', 'LineString',
+    'Polygon', 'MultiPoint', 'MultiLineString', 'MultiPolygon') на
+    відповідний Multi*ZM WKB тип.
+
+    Args:
+        geometry_str: str - рядок типу геометрії (z QgsWkbTypes.displayString()).
+
+    Returns:
+        int - WKB тип (MultiPointZM, MultiLineStringZM, MultiPolygonZM),
+              або None якщо рядок не розпізнаваний.
+    """
+    mapping = {
+        'Point': QgsWkbTypes.MultiPointZM,
+        'MultiPoint': QgsWkbTypes.MultiPointZM,
+        'MultiPointZM': QgsWkbTypes.MultiPointZM,
+        'LineString': QgsWkbTypes.MultiLineStringZM,
+        'MultiLineString': QgsWkbTypes.MultiLineStringZM,
+        'MultiLineStringZM': QgsWkbTypes.MultiLineStringZM,
+        'Polygon': QgsWkbTypes.MultiPolygonZM,
+        'MultiPolygon': QgsWkbTypes.MultiPolygonZM,
+        'MultiPolygonZM': QgsWkbTypes.MultiPolygonZM,
+    }
+    return mapping.get(geometry_str)
 
 
 class TopoUaLayerManager:
@@ -263,7 +393,9 @@ class TopoUaLayerManager:
                     f'Перевірте налаштування проєкту.')
                 return None
             # Створити порожній шар обраної геометрії (без додаткового діалогу)
-            geom_type_str = QgsWkbTypes.displayString(geometry)
+            geom_type_str = QgsWkbTypes.displayString(
+                geometry_string_to_multi_zm_wkb(
+                    QgsWkbTypes.displayString(geometry)))
             source_layer = QgsVectorLayer(
                 f'{geom_type_str}?crs={project.crs().authid()}',
                 'Новий шаблон', 'memory')
@@ -386,7 +518,15 @@ class TopoUaLayerManager:
 
     @staticmethod
     def _create_memory_layer(specification, crs, normative_id):
-        geometry = specification['geometry']
+        geometry_str = specification['geometry']
+        target_wkb = geometry_string_to_multi_zm_wkb(geometry_str)
+        if target_wkb is None:
+            QMessageBox.critical(
+                None, 'topo_ua',
+                f'Не вдалося визначити тип геометрії для normalizáції: '
+                f'{geometry_str}.')
+            return None
+        geometry = QgsWkbTypes.displayString(target_wkb)
         layer = QgsVectorLayer(f'{geometry}?crs={crs.authid()}',
                                specification['name'], 'memory')
         if not layer.isValid():
@@ -835,9 +975,13 @@ class TopoUaLayerManager:
                 definition['unique'] = True
             fields.append(definition)
 
+        target_wkb = geometry_string_to_multi_zm_wkb(
+            QgsWkbTypes.displayString(layer.wkbType()))
+        if target_wkb is None:
+            target_wkb = layer.wkbType()
         specification = {
             'name': name or layer.name(),
-            'geometry': QgsWkbTypes.displayString(layer.wkbType()),
+            'geometry': QgsWkbTypes.displayString(target_wkb),
             'fields': fields,
         }
         specification_path.parent.mkdir(parents=True, exist_ok=True)

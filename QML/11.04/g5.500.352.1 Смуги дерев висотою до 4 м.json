@@ -1,5 +1,5 @@
 {
   "name": "352.1 Смуги дерев висотою до 4 м",
-  "geometry": "LineString",
+  "geometry": "MultiLineStringZM",
   "fields": []
 }

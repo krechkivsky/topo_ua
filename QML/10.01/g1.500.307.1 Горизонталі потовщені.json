@@ -1,6 +1,6 @@
 {
   "name": "307.1 Горизонталі потовщені",
-  "geometry": "LineString",
+  "geometry": "MultiLineStringZM",
   "fields": [
     {
       "name": "Висота",

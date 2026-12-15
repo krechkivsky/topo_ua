@@ -1,5 +1,5 @@
 {
   "name": "333 Контури рослинності, с.г. угідь, тощо",
-  "geometry": "LineString",
+  "geometry": "MultiLineStringZM",
   "fields": []
 }

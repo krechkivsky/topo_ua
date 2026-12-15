@@ -1,5 +1,5 @@
 {
   "name": "11 Перетин ліній координат",
-  "geometry": "Point",
+  "geometry": "MultiPointZM",
   "fields": []
 }

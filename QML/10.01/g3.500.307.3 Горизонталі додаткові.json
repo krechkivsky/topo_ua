@@ -1,6 +1,6 @@
 {
   "name": "307.3 Горизонталі додаткові",
-  "geometry": "LineString",
+  "geometry": "MultiLineStringZM",
   "fields": [
     {
       "name": "Висота",
