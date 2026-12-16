@@ -1,6 +1,6 @@
 {
   "name": "12.2 Будівлі житлові вогнестійкі багатоповерхові",
-  "geometry": "PolygonZM",
+  "geometry": "MultiPolygonZM",
   "fields": [
     {
       "name": "підпис",

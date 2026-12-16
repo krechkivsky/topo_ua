@@ -155,12 +155,21 @@ def geometry_string_to_multi_zm_wkb(geometry_str):
         'Point': QgsWkbTypes.MultiPointZM,
         'MultiPoint': QgsWkbTypes.MultiPointZM,
         'MultiPointZM': QgsWkbTypes.MultiPointZM,
+        'PointZ': QgsWkbTypes.MultiPointZM,
+        'PointM': QgsWkbTypes.MultiPointZM,
+        'PointZM': QgsWkbTypes.MultiPointZM,
         'LineString': QgsWkbTypes.MultiLineStringZM,
         'MultiLineString': QgsWkbTypes.MultiLineStringZM,
         'MultiLineStringZM': QgsWkbTypes.MultiLineStringZM,
+        'LineStringZ': QgsWkbTypes.MultiLineStringZM,
+        'LineStringM': QgsWkbTypes.MultiLineStringZM,
+        'LineStringZM': QgsWkbTypes.MultiLineStringZM,
         'Polygon': QgsWkbTypes.MultiPolygonZM,
         'MultiPolygon': QgsWkbTypes.MultiPolygonZM,
         'MultiPolygonZM': QgsWkbTypes.MultiPolygonZM,
+        'PolygonZ': QgsWkbTypes.MultiPolygonZM,
+        'PolygonM': QgsWkbTypes.MultiPolygonZM,
+        'PolygonZM': QgsWkbTypes.MultiPolygonZM,
     }
     return mapping.get(geometry_str)
 

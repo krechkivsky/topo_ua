@@ -1150,7 +1150,7 @@ class TopoUa:
             reversed_abstract = QgsMultiLineString()
             for index in range(abstract.numGeometries()):
                 part = abstract.geometryN(index)
-                if not isinstance(part, QgsLineString):
+                if QgsWkbTypes.flatType(part.wkbType()) != QgsWkbTypes.LineString:
                     return None
                 if not reversed_abstract.addGeometry(part.reversed()):
                     return None
@@ -1162,7 +1162,7 @@ class TopoUa:
             reversed_abstract = QgsMultiPolygon()
             for index in range(abstract.numGeometries()):
                 part = abstract.geometryN(index)
-                if not isinstance(part, QgsPolygon):
+                if QgsWkbTypes.flatType(part.wkbType()) != QgsWkbTypes.Polygon:
                     return None
                 reversed_part = TopoUa._reversed_polygon(part)
                 if reversed_part is None or not reversed_abstract.addGeometry(

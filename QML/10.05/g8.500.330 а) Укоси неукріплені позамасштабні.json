@@ -1,6 +1,6 @@
 {
   "name": "330 а) Укоси неукріплені позамасштабні",
-  "geometry": "LineString",
+  "geometry": "MultiLineStringZM",
   "fields": [
     {
       "name": "Висота",

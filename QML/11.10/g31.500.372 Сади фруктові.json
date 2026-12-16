@@ -1,5 +1,14 @@
 {
   "name": "372 Сади фруктові",
   "geometry": "MultiPolygonZM",
-  "fields": []
+  "fields": [
+    {
+      "name": "Вид",
+      "type": "string"
+    },
+    {
+      "name": "Висота м",
+      "type": "string"
+    }
+  ]
 }

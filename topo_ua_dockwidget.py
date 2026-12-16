@@ -10,9 +10,12 @@ from qgis.core import (
     QgsField,
     QgsFillSymbol,
     QgsGeometry,
+    QgsLineString,
     QgsLineSymbol,
     QgsMarkerSymbol,
     QgsMessageLog,
+    QgsMultiLineString,
+    QgsPoint,
     QgsPointXY,
     QgsProject,
     QgsUnitTypes,
@@ -2045,7 +2048,7 @@ class _SlopeDigitizer:
 
         specification = {
             'name': name,
-            'geometry': 'LineString',
+            'geometry': 'MultiLineStringZM',
             'fields': [
                 {'name': 'slope_id', 'type': 'string'}
             ]
@@ -2427,11 +2430,11 @@ class _SlopeDigitizer:
         is_reinforced = self.group_id == 'g10'
         gpkg_path = Path(project.fileName()).with_suffix('.gpkg')
         line_layer = self._find_or_create_persistent_berg_layer(
-            line_name, 'LineString', 'true', gpkg_path)
+            line_name, 'MultiLineStringZM', 'true', gpkg_path)
         dot_layer = None
         if is_reinforced:
             dot_layer = self._find_or_create_persistent_berg_layer(
-                dot_name, 'Point', 'dot', gpkg_path)
+                dot_name, 'MultiPointZM', 'dot', gpkg_path)
         if line_layer is not None:
             self._ensure_berg_id_field(line_layer)
         if dot_layer is not None:
@@ -2535,6 +2538,41 @@ class _SlopeDigitizer:
         o4 = _SlopeDigitizer._orient(p3, p4, p2)
         return (o1 * o2 < 0) and (o3 * o4 < 0)
 
+    @staticmethod
+    def _line_geometry_points(geom):
+        """Extract all vertices from a line geometry as QgsPoint objects (with Z/M).
+
+        Works with both LineString and MultiLineString geometries.
+        """
+        abstract = geom.constGet()
+        wkb_type = QgsWkbTypes.flatType(geom.wkbType())
+        points = []
+        if wkb_type == QgsWkbTypes.LineString:
+            for i in range(abstract.numPoints()):
+                points.append(abstract.pointN(i))
+        elif wkb_type == QgsWkbTypes.MultiLineString:
+            for i in range(abstract.numGeometries()):
+                part = abstract.geometryN(i)
+                if QgsWkbTypes.flatType(part.wkbType()) == QgsWkbTypes.LineString:
+                    for j in range(part.numPoints()):
+                        points.append(part.pointN(j))
+        return points
+
+    @staticmethod
+    def _polygon_from_points(points):
+        """Build a QgsGeometry polygon from a list of QgsPoint objects (with Z/M).
+
+        Returns None if fewer than 4 points (cannot form a ring).
+        """
+        if len(points) < 4:
+            return None
+        ring = QgsLineString()
+        for pt in points:
+            ring.addVertex(QgsPoint(pt.x(), pt.y(), pt.z(), pt.m()))
+        poly = QgsPolygon()
+        poly.setExteriorRing(ring)
+        return QgsGeometry(poly)
+
     def _connectors_intersect(self, connectors):
         """Return True if any two full connector segments cross each other."""
         n = len(connectors)
@@ -2563,9 +2601,12 @@ class _SlopeDigitizer:
         index = 0
         eps = 1e-6
         while dist <= top_length + eps:
-            upper_pt = upper_geom.interpolate(dist).asPoint()
+            upper_pt_geom = upper_geom.interpolate(dist)
             lower_dist = dist * bottom_length / top_length
-            lower_pt = lower_geom.interpolate(lower_dist).asPoint()
+            lower_pt_geom = lower_geom.interpolate(lower_dist)
+
+            upper_pt = upper_pt_geom.constGet()
+            lower_pt = lower_pt_geom.constGet()
 
             connectors.append((upper_pt, lower_pt))
 
@@ -2581,8 +2622,12 @@ class _SlopeDigitizer:
                 is_short = index % 2 == 1
                 p1 = upper_pt
                 p2 = QgsPointXY(upper_pt.x() + ux * hlen, upper_pt.y() + uy * hlen)
+                # Create line string with Z/M from upper_pt
+                ls = QgsLineString()
+                ls.addVertex(QgsPoint(p1.x(), p1.y(), p1.z(), p1.m()))
+                ls.addVertex(QgsPoint(p2.x(), p2.y(), p1.z(), p1.m()))
                 feat = QgsFeature(self._berg_line_layer.fields())
-                feat.setGeometry(QgsGeometry.fromPolylineXY([p1, p2]))
+                feat.setGeometry(QgsGeometry.fromPolyline(ls))
                 feat.setAttribute(self._berg_slope_idx_line, self._berg_slope_id)
                 feat.setAttribute(self._berg_group_idx_line, self.group_id)
                 line_features.append(feat)
@@ -2593,9 +2638,11 @@ class _SlopeDigitizer:
                         and self._berg_slope_idx_dot >= 0):
                     dot_x = upper_pt.x() + dx * 0.4
                     dot_y = upper_pt.y() + dy * 0.4
+                    dot_z = upper_pt.z()
+                    dot_m = upper_pt.m()
                     dfeat = QgsFeature(self._berg_dot_layer.fields())
-                    dfeat.setGeometry(QgsGeometry.fromPointXY(
-                        QgsPointXY(dot_x, dot_y)))
+                    dfeat.setGeometry(QgsGeometry.fromPoint(
+                        QgsPoint(dot_x, dot_y, dot_z, dot_m)))
                     dfeat.setAttribute(self._berg_slope_idx_dot, self._berg_slope_id)
                     dfeat.setAttribute(self._berg_group_idx_dot, self.group_id)
                     dot_features.append(dfeat)
@@ -2675,12 +2722,32 @@ class _SlopeDigitizer:
 
         if self._connectors_intersect(connectors):
             # Reverse the lower line order and retry sampling
-            lower_pts = list(reversed(lower_geom.asPolyline()))
-            lower_geom = QgsGeometry.fromPolylineXY(lower_pts)
-            bottom_length = lower_geom.length()
-            line_features, dot_features, connectors = self._build_berg_samples(
-                upper_geom, lower_geom, berg_dist, top_length, bottom_length)
-            _debug('_create_bergshchirs: connectors crossed — lower line reversed')
+            lower_abstract = lower_geom.constGet()
+            lower_wkb_type = QgsWkbTypes.flatType(lower_geom.wkbType())
+            reversed_lower = None
+            if lower_wkb_type == QgsWkbTypes.LineString:
+                reversed_ls = lower_abstract.reversed()
+                reversed_lower = QgsGeometry.fromPolyline(reversed_ls)
+            elif lower_wkb_type == QgsWkbTypes.MultiLineString:
+                reversed_mls = QgsMultiLineString()
+                ok = True
+                for i in range(lower_abstract.numGeometries()):
+                    part = lower_abstract.geometryN(i)
+                    if QgsWkbTypes.flatType(part.wkbType()) == QgsWkbTypes.LineString:
+                        if not reversed_mls.addGeometry(part.reversed()):
+                            ok = False
+                            break
+                    else:
+                        ok = False
+                        break
+                if ok:
+                    reversed_lower = QgsGeometry(reversed_mls)
+            if reversed_lower is not None:
+                lower_geom = reversed_lower
+                bottom_length = lower_geom.length()
+                line_features, dot_features, connectors = self._build_berg_samples(
+                    upper_geom, lower_geom, berg_dist, top_length, bottom_length)
+                _debug('_create_bergshchirs: connectors crossed — lower line reversed')
 
         if line_features:
             if not line_layer.isEditable() and not line_layer.startEditing():
@@ -2807,8 +2874,8 @@ class _SlopeDigitizer:
             return
 
         # Build polygon ring
-        upper_pts = upper_geom.asPolyline()
-        lower_pts = lower_geom.asPolyline()
+        upper_pts = self._line_geometry_points(upper_geom)
+        lower_pts = self._line_geometry_points(lower_geom)
         _debug(f'_build_bounding_polygon: upper_pts count={len(upper_pts)}, lower_pts count={len(lower_pts)}')
 # _debug(f'_build_bounding_polygon: upper_pts=...')
 # _debug(f'_build_bounding_polygon: lower_pts=...')
@@ -2835,8 +2902,8 @@ class _SlopeDigitizer:
                 return
 
             # Spec 3.2: Closed lines - create polygons and compute difference
-            upper_polygon = QgsGeometry.fromPolygonXY([upper_pts])
-            lower_polygon = QgsGeometry.fromPolygonXY([lower_pts])
+            upper_polygon = self._polygon_from_points(upper_pts)
+            lower_polygon = self._polygon_from_points(lower_pts)
 
             if not upper_polygon.isGeosValid() or not lower_polygon.isGeosValid():
                 QMessageBox.warning(
@@ -2884,18 +2951,18 @@ class _SlopeDigitizer:
             # Variant 1: upper start→end, connector upper_end→lower_end,
             #            lower end→start, connector lower_start→upper start
             ring = upper_pts + list(reversed(lower_pts)) + [upper_pts[0]]
-            polygon = QgsGeometry.fromPolygonXY([ring])
-            _debug(f'_build_bounding_polygon: variant1 isGeosValid={polygon.isGeosValid()}')
+            polygon = self._polygon_from_points(ring)
+            _debug(f'_build_bounding_polygon: variant1 isGeosValid={polygon.isGeosValid() if polygon else None}')
 
-            if not polygon.isGeosValid():
+            if polygon is None or not polygon.isGeosValid():
                 # Variant 2: upper start→end, connect to lower start,
                 #            lower start→end, connect back to upper start
                 # Include ALL lower points (no [1:] slice that skips first point)
                 ring = upper_pts + lower_pts + [upper_pts[0]]
-                polygon = QgsGeometry.fromPolygonXY([ring])
-                _debug(f'_build_bounding_polygon: variant2 isGeosValid={polygon.isGeosValid()}')
+                polygon = self._polygon_from_points(ring)
+                _debug(f'_build_bounding_polygon: variant2 isGeosValid={polygon.isGeosValid() if polygon else None}')
 
-            if not polygon.isGeosValid():
+            if polygon is None or not polygon.isGeosValid():
                 QMessageBox.warning(
                     None, 'topo_ua',
                     'Загальна область укосу має самоперетин або '
@@ -2940,7 +3007,7 @@ class _SlopeDigitizer:
 
         specification = {
             'name': name,
-            'geometry': 'Polygon',
+            'geometry': 'MultiPolygonZM',
             'fields': [
                 {'name': 'slope_id', 'type': 'string'},
             ]

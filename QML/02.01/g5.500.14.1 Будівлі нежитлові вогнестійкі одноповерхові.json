@@ -1,6 +1,6 @@
 {
   "name": "14.1 Будівлі нежитлові вогнестійкі одноповерхові",
-  "geometry": "PolygonZM",
+  "geometry": "MultiPolygonZM",
   "fields": [
     {
       "name": "підпис",
