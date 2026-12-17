@@ -11,6 +11,10 @@
 Етап 3:
 - Масштабування індивідуалізованого підпису коліщатком миші над його рамкою
   зі збереженням лише розміру шрифту у `topo_ua_individual_labels`.
+Етап 4:
+- Поворот індивідуалізованого підпису перетягуванням будь-якого з чотирьох
+  вершинних квадратиків рамки навколо її центра зі збереженням лише кута
+  повороту у `topo_ua_individual_labels`.
 - Не відкриває діалоги, не створює порожніх записів у GPKG та не змінює активний
   інструмент QGIS.
 """
@@ -18,7 +22,15 @@
 import math
 
 from qgis.PyQt.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer
-from qgis.PyQt.QtGui import QColor, QPainter, QPen, QPolygonF
+from qgis.PyQt.QtGui import (
+    QColor,
+    QCursor,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+    QPolygonF,
+)
 from qgis.PyQt.QtWidgets import QMessageBox
 from qgis.core import (
     Qgis,
@@ -40,6 +52,7 @@ class LabelFrameCanvasItem(QgsMapCanvasItem):
     _FILL_COLOR = QColor(0, 114, 255, 24)
     _MARKER_FILL = QColor(255, 255, 255, 240)
     _MARKER_SIZE_PX = 5.0
+    _CORNER_HIT_RADIUS_PX = 6.0
     _BBOX_MARGIN_PX = 8.0
 
     def __init__(
@@ -78,6 +91,22 @@ class LabelFrameCanvasItem(QgsMapCanvasItem):
 
     def set_corners(self, corners_map):
         self.set_geometry(corners_map)
+
+    def corner_at_scene_point(self, scene_point):
+        if len(self._corners_local) < 4:
+            return None
+        local_pt = self.mapFromScene(scene_point)
+        best_idx = None
+        best_dist = self._CORNER_HIT_RADIUS_PX
+        for idx, corner in enumerate(self._corners_local):
+            dist = math.hypot(
+                local_pt.x() - corner.x(),
+                local_pt.y() - corner.y(),
+            )
+            if dist <= best_dist:
+                best_dist = dist
+                best_idx = idx
+        return best_idx
 
     def contains_scene_point(self, scene_point):
         if len(self._corners_local) < 4:
@@ -190,6 +219,7 @@ class LabelOverlayController(QObject):
         self._drag_state = None
         self._pending_wheel = None
         self._hover_cursor_active = False
+        self._rotate_cursor = self._create_rotate_cursor()
         self._viewport_filter_installed = False
         self._canvas_filter_installed = False
         self._mouse_tracking_was_enabled = False
@@ -274,9 +304,13 @@ class LabelOverlayController(QObject):
             return False
 
         if etype == QEvent.Type.MouseMove:
-            item = self._item_at_viewport_pos(event.position())
-            if item is not None:
-                self._set_hover_cursor(Qt.CursorShape.OpenHandCursor)
+            hit = self._item_entry_at_viewport_pos(event.position())
+            if hit is not None:
+                _, _, hit_part = hit
+                if hit_part == 'corner':
+                    self._set_hover_cursor(self._rotate_cursor)
+                else:
+                    self._set_hover_cursor(Qt.CursorShape.OpenHandCursor)
                 return True
             self._clear_hover_cursor()
             return False
@@ -292,19 +326,72 @@ class LabelOverlayController(QObject):
         ):
             hit = self._item_entry_at_viewport_pos(event.position())
             if hit is not None:
-                key, item = hit
-                if self._begin_drag(key, item, event.position()):
+                key, item, hit_part = hit
+                if hit_part == 'corner':
+                    if self._begin_rotate(key, item, event.position()):
+                        return True
+                elif self._begin_drag(key, item, event.position()):
                     return True
 
         if etype == QEvent.Type.Wheel:
             hit = self._item_entry_at_viewport_pos(event.position())
             if hit is not None:
-                key, item = hit
+                key, item, _ = hit
                 self._handle_wheel_over_item(key, item, event)
                 event.accept()
                 return True
 
         return False
+
+    @staticmethod
+    def _create_rotate_cursor():
+        size = 24
+        pixmap = QPixmap(size, size)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        arc_rect = QRectF(4.5, 4.5, 15.0, 15.0)
+        path = QPainterPath()
+        path.arcMoveTo(arc_rect, 45.0)
+        path.arcTo(arc_rect, 45.0, -270.0)
+
+        end_pt = path.currentPosition()
+        ux = math.cos(math.radians(45.0))
+        uy = -math.sin(math.radians(45.0))
+        nx, ny = -uy, ux
+        arrow = QPolygonF([
+            QPointF(end_pt.x() + 4.0 * ux, end_pt.y() + 4.0 * uy),
+            QPointF(
+                end_pt.x() - 1.2 * ux + 2.8 * nx,
+                end_pt.y() - 1.2 * uy + 2.8 * ny,
+            ),
+            QPointF(
+                end_pt.x() - 1.2 * ux - 2.8 * nx,
+                end_pt.y() - 1.2 * uy - 2.8 * ny,
+            ),
+        ])
+
+        halo_pen = QPen(
+            QColor(255, 255, 255, 235), 3.4, Qt.PenStyle.SolidLine
+        )
+        halo_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(halo_pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPath(path)
+        painter.setBrush(QColor(255, 255, 255, 235))
+        painter.drawPolygon(arrow)
+
+        fg_pen = QPen(QColor(20, 20, 20, 245), 1.7, Qt.PenStyle.SolidLine)
+        fg_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(fg_pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPath(path)
+        painter.setBrush(QColor(20, 20, 20, 245))
+        painter.drawPolygon(arrow)
+
+        painter.end()
+        return QCursor(pixmap, size // 2, size // 2)
 
     def _is_edit_map_tool_active(self):
         if self._canvas is None:
@@ -319,13 +406,11 @@ class LabelOverlayController(QObject):
             return None
         scene_pos = self._canvas.mapToScene(viewport_pos.toPoint())
         for key, item in reversed(list(self._items.items())):
+            if item.corner_at_scene_point(scene_pos) is not None:
+                return key, item, 'corner'
             if item.contains_scene_point(scene_pos):
-                return key, item
+                return key, item, 'body'
         return None
-
-    def _item_at_viewport_pos(self, viewport_pos):
-        entry = self._item_entry_at_viewport_pos(viewport_pos)
-        return entry[1] if entry is not None else None
 
     def _viewport_to_map(self, viewport_pos):
         transform = self._canvas.getCoordinateTransform()
@@ -406,6 +491,7 @@ class LabelOverlayController(QObject):
         }
 
         self._drag_state = {
+            'mode': 'move',
             'key': key,
             'item': item,
             'layer': layer,
@@ -422,6 +508,81 @@ class LabelOverlayController(QObject):
         self._set_hover_cursor(Qt.CursorShape.ClosedHandCursor)
         return True
 
+    def _begin_rotate(self, key, item, viewport_pos):
+        self._commit_pending_wheel()
+        layer_id, feature_pk, label_id, _ = key
+        layer = QgsProject.instance().mapLayer(layer_id)
+        if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
+            return False
+
+        try:
+            storage = LabelStorage(layer)
+            record = (
+                storage.get_record(feature_pk, label_id)
+                if storage.table_exists()
+                else None
+            )
+        except LabelStorageError:
+            return False
+
+        if record is None:
+            return False
+
+        start_corners = item.corners_map()
+        if len(start_corners) < 4:
+            return False
+
+        start_center_map = QgsPointXY(
+            sum(pt.x() for pt in start_corners) / 4.0,
+            sum(pt.y() for pt in start_corners) / 4.0,
+        )
+        scene_center = item.toCanvasCoordinates(start_center_map)
+        scene_mouse = self._canvas.mapToScene(viewport_pos.toPoint())
+        start_angle_deg = math.degrees(
+            math.atan2(
+                scene_mouse.y() - scene_center.y(),
+                scene_mouse.x() - scene_center.x(),
+            )
+        )
+        start_rotation_deg = (
+            float(record['rotation_deg']) % 360.0
+            if record['rotation_deg'] is not None
+            else item.rotation_deg()
+        )
+
+        start_record = {
+            'fid': record['fid'],
+            'id': record['id'],
+            'layer_key': record['layer_key'],
+            'feature_id': record['feature_id'],
+            'label_id': record['label_id'],
+            'point': (
+                QgsPointXY(record['point'])
+                if record['point'] is not None
+                else None
+            ),
+            'rotation_deg': record['rotation_deg'],
+            'font_size_mm': record['font_size_mm'],
+        }
+
+        self._drag_state = {
+            'mode': 'rotate',
+            'key': key,
+            'item': item,
+            'layer': layer,
+            'feature_pk': feature_pk,
+            'label_id': label_id,
+            'start_corners': start_corners,
+            'start_center_map': start_center_map,
+            'start_angle_deg': start_angle_deg,
+            'start_rotation_deg': start_rotation_deg,
+            'start_mouse_px': QPointF(viewport_pos),
+            'start_record': start_record,
+            'moved': False,
+        }
+        self._set_hover_cursor(self._rotate_cursor)
+        return True
+
     def _on_drag_move(self, viewport_pos):
         state = self._drag_state
         if state is None:
@@ -433,6 +594,10 @@ class LabelOverlayController(QObject):
             if math.hypot(dx_px, dy_px) < self._DRAG_THRESHOLD_PX:
                 return
             state['moved'] = True
+
+        if state.get('mode') == 'rotate':
+            self._on_rotate_move(state, viewport_pos)
+            return
 
         cur_map = self._viewport_to_map(viewport_pos)
         dx = cur_map.x() - state['start_mouse_map'].x()
@@ -449,6 +614,70 @@ class LabelOverlayController(QObject):
             state['start_anchor_map'].y() + dy,
         )
         self._apply_preview_point(state, new_anchor_map)
+
+    def _on_rotate_move(self, state, viewport_pos):
+        delta_deg = self._rotation_delta_deg(state, viewport_pos)
+        new_rotation_deg = (state['start_rotation_deg'] + delta_deg) % 360.0
+        rotated_corners = self._rotate_corners_cw(
+            state['start_corners'], state['start_center_map'], delta_deg
+        )
+        state['item'].set_geometry(rotated_corners, new_rotation_deg)
+        self._apply_preview_rotation(state, new_rotation_deg)
+
+    def _rotation_delta_deg(self, state, viewport_pos):
+        scene_center = state['item'].toCanvasCoordinates(
+            state['start_center_map']
+        )
+        scene_mouse = self._canvas.mapToScene(viewport_pos.toPoint())
+        cur_angle = math.degrees(
+            math.atan2(
+                scene_mouse.y() - scene_center.y(),
+                scene_mouse.x() - scene_center.x(),
+            )
+        )
+        return cur_angle - state['start_angle_deg']
+
+    @staticmethod
+    def _rotate_corners_cw(corners, center_map, delta_cw_deg):
+        rad = math.radians(-delta_cw_deg)
+        cos_r = math.cos(rad)
+        sin_r = math.sin(rad)
+        cx = center_map.x()
+        cy = center_map.y()
+        rotated = []
+        for pt in corners:
+            dx = pt.x() - cx
+            dy = pt.y() - cy
+            rotated.append(
+                QgsPointXY(
+                    cx + dx * cos_r - dy * sin_r,
+                    cy + dx * sin_r + dy * cos_r,
+                )
+            )
+        return rotated
+
+    def _apply_preview_rotation(self, state, rotation_deg):
+        manager = getattr(self._plugin, 'label_override_manager', None)
+        if manager is None:
+            return
+
+        preview_record = dict(state['start_record'])
+        preview_record['rotation_deg'] = rotation_deg
+        try:
+            manager.record_changed(
+                state['layer'],
+                state['feature_pk'],
+                state['label_id'],
+                preview_record,
+            )
+        except (TypeError, ValueError):
+            return
+
+        if not self._canvas.isDrawing():
+            self._preview_timer.stop()
+            state['layer'].triggerRepaint()
+        elif not self._preview_timer.isActive():
+            self._preview_timer.start()
 
     def _apply_preview_point(self, state, anchor_map):
         manager = getattr(self._plugin, 'label_override_manager', None)
@@ -737,6 +966,66 @@ class LabelOverlayController(QObject):
         if self._canvas is not None:
             self._canvas.refresh()
 
+    def _finish_rotate(self, state, viewport_pos):
+        delta_deg = self._rotation_delta_deg(state, viewport_pos)
+        new_rotation_deg = round(
+            (state['start_rotation_deg'] + delta_deg) % 360.0, 2
+        )
+        if state['start_record']['rotation_deg'] is not None:
+            orig = float(state['start_record']['rotation_deg']) % 360.0
+            diff = abs((new_rotation_deg - orig + 180.0) % 360.0 - 180.0)
+            if diff < 1e-4:
+                self._rollback_drag_state(state)
+                return
+
+        layer = state['layer']
+        if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
+            return
+
+        try:
+            storage = LabelStorage(layer)
+            saved_record = storage.update_record(
+                state['feature_pk'],
+                state['label_id'],
+                rotation_deg=new_rotation_deg,
+            )
+        except Exception as error:
+            QgsMessageLog.logMessage(
+                f'Не вдалося зберегти кут повороту підпису: {error}',
+                'topo_ua',
+                Qgis.MessageLevel.Warning,
+            )
+            self._rollback_drag_state(state)
+            QMessageBox.warning(
+                self._plugin.iface.mainWindow()
+                if self._plugin is not None and hasattr(self._plugin, 'iface')
+                else None,
+                'Індивідуальний підпис',
+                f'Не вдалося зберегти кут повороту підпису:\n{error}',
+            )
+            return
+
+        rotated_corners = self._rotate_corners_cw(
+            state['start_corners'], state['start_center_map'], delta_deg
+        )
+        state['item'].set_geometry(rotated_corners, new_rotation_deg)
+
+        manager = getattr(self._plugin, 'label_override_manager', None)
+        if manager is not None and saved_record is not None:
+            try:
+                manager.record_changed(
+                    layer,
+                    state['feature_pk'],
+                    state['label_id'],
+                    saved_record,
+                )
+            except (TypeError, ValueError):
+                pass
+
+        layer.triggerRepaint()
+        if self._canvas is not None:
+            self._canvas.refresh()
+
     def _finish_drag(self, viewport_pos):
         self._preview_timer.stop()
         state = self._drag_state
@@ -747,14 +1036,22 @@ class LabelOverlayController(QObject):
             return
 
         item = self._items.get(state['key'])
-        if item is not None and item.contains_scene_point(
-            self._canvas.mapToScene(viewport_pos.toPoint())
-        ):
-            self._set_hover_cursor(Qt.CursorShape.OpenHandCursor)
+        if item is not None:
+            scene_pos = self._canvas.mapToScene(viewport_pos.toPoint())
+            if item.corner_at_scene_point(scene_pos) is not None:
+                self._set_hover_cursor(self._rotate_cursor)
+            elif item.contains_scene_point(scene_pos):
+                self._set_hover_cursor(Qt.CursorShape.OpenHandCursor)
+            else:
+                self._clear_hover_cursor()
         else:
             self._clear_hover_cursor()
 
         if not state['moved']:
+            return
+
+        if state.get('mode') == 'rotate':
+            self._finish_rotate(state, viewport_pos)
             return
 
         cur_map = self._viewport_to_map(viewport_pos)
