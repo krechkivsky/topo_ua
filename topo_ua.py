@@ -39,6 +39,7 @@ from .layer_manager import (
     normalize_geometry_to_multi_zm,
 )
 from .label_edit_tool import LabelEditMapTool
+from .label_overlay import LabelOverlayController
 from .label_overrides import LabelOverrideManager
 from .label_storage import LabelStorage, LabelStorageError
 from .topo_ua_dockwidget import TopoUaDockWidget
@@ -110,7 +111,7 @@ class TopoUa:
         self._canvas.contextMenuAboutToShow.connect(
             self._add_reverse_context_action)
         self._canvas.mapToolSet.connect(self._on_canvas_map_tool_set)
-        self._canvas.selectionChanged.connect(self._on_selection_changed)
+        self._label_overlay = LabelOverlayController(self._canvas, self)
 
     def initGui(self):
         self.action = QAction(
@@ -123,6 +124,9 @@ class TopoUa:
         self.toolbar.addAction(self.action)
 
     def unload(self):
+        if getattr(self, '_label_overlay', None) is not None:
+            self._label_overlay.cleanup()
+            self._label_overlay = None
         if self._canvas is not None:
             try:
                 self._canvas.contextMenuAboutToShow.disconnect(
@@ -130,8 +134,8 @@ class TopoUa:
             except (TypeError, RuntimeError):
                 pass
             try:
-                self._canvas.selectionChanged.disconnect(
-                    self._on_selection_changed)
+                self._canvas.mapToolSet.disconnect(
+                    self._on_canvas_map_tool_set)
             except (TypeError, RuntimeError):
                 pass
             self._canvas = None
