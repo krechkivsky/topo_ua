@@ -1,20 +1,24 @@
 """
-Графічний оверлей для візуалізації рамок індивідуальних підписів на полотні.
+Графічний оверлей для візуалізації та переміщення індивідуальних підписів на полотні.
 
 Етап 1:
 - Відображає орієнтовані рамки навколо індивідуальних підписів виділених об'єктів
   за фактичними результатами рендерингу (QgsLabelingResults) та записами у
   таблиці `topo_ua_individual_labels`.
+Етап 2:
+- Переміщення індивідуалізованого підпису шляхом перетягування його рамки мишею
+  з прев'ю в реальному часі та збереженням лише координат у `topo_ua_individual_labels`.
 - Не відкриває діалоги, не створює порожніх записів у GPKG та не змінює активний
   інструмент QGIS.
 """
 
 import math
 
-from qgis.PyQt.QtCore import QObject, QPointF, QRectF, Qt
+from qgis.PyQt.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer
 from qgis.PyQt.QtGui import QColor, QPainter, QPen, QPolygonF
-from qgis.core import QgsPointXY, QgsProject, QgsVectorLayer
-from qgis.gui import QgsMapCanvasItem
+from qgis.PyQt.QtWidgets import QMessageBox
+from qgis.core import Qgis, QgsMessageLog, QgsPointXY, QgsProject, QgsVectorLayer
+from qgis.gui import QgsMapCanvasItem, QgsMapTool
 
 from .label_storage import LabelStorage, LabelStorageError
 
@@ -28,22 +32,78 @@ class LabelFrameCanvasItem(QgsMapCanvasItem):
     _MARKER_SIZE_PX = 5.0
     _BBOX_MARGIN_PX = 8.0
 
-    def __init__(self, canvas, layer_id, feature_id, label_id, corners_map):
+    def __init__(
+        self,
+        canvas,
+        layer_id,
+        feature_id,
+        label_id,
+        corners_map,
+        rotation_deg=0.0,
+    ):
         super().__init__(canvas)
         self._canvas = canvas
         self.layer_id = layer_id
         self.feature_id = feature_id
         self.label_id = label_id
         self._corners_map = [QgsPointXY(pt) for pt in corners_map[:4]]
+        self._rotation_deg = float(rotation_deg) % 360.0
         self._corners_local = []
         self._bounding_rect = QRectF()
         self.setZValue(1000.0)
         self.updatePosition()
 
-    def set_corners(self, corners_map):
+    def corners_map(self):
+        return [QgsPointXY(pt) for pt in self._corners_map]
+
+    def rotation_deg(self):
+        return self._rotation_deg
+
+    def set_geometry(self, corners_map, rotation_deg=None):
         self._corners_map = [QgsPointXY(pt) for pt in corners_map[:4]]
+        if rotation_deg is not None:
+            self._rotation_deg = float(rotation_deg) % 360.0
         self.updatePosition()
         self.update()
+
+    def set_corners(self, corners_map):
+        self.set_geometry(corners_map)
+
+    def contains_scene_point(self, scene_point):
+        if len(self._corners_local) < 4:
+            return False
+        local_pt = self.mapFromScene(scene_point)
+        return QPolygonF(self._corners_local).containsPoint(
+            local_pt, Qt.FillRule.OddEvenFill
+        )
+
+    def anchor_map(self, rotation_deg_override=None):
+        """Обчислює якірну точку PositionX/Y (нижній лівий кут до повороту)."""
+        if len(self._corners_map) < 4:
+            return None
+        cx = sum(pt.x() for pt in self._corners_map) / 4.0
+        cy = sum(pt.y() for pt in self._corners_map) / 4.0
+        width = math.hypot(
+            self._corners_map[1].x() - self._corners_map[0].x(),
+            self._corners_map[1].y() - self._corners_map[0].y(),
+        )
+        height = math.hypot(
+            self._corners_map[3].x() - self._corners_map[0].x(),
+            self._corners_map[3].y() - self._corners_map[0].y(),
+        )
+        angle_deg = (
+            float(rotation_deg_override)
+            if rotation_deg_override is not None
+            else self._rotation_deg
+        )
+        rad = math.radians(angle_deg)
+        cos_a = math.cos(rad)
+        sin_a = math.sin(rad)
+        # Поворот за годинниковою стрілкою у площині карти (+Y вгору):
+        # u = (cos_a, -sin_a), v = (sin_a, cos_a)
+        ax = cx - 0.5 * width * cos_a - 0.5 * height * sin_a
+        ay = cy + 0.5 * width * sin_a - 0.5 * height * cos_a
+        return QgsPointXY(ax, ay)
 
     def updatePosition(self):
         if self._canvas is None or len(self._corners_map) < 4:
@@ -102,24 +162,41 @@ class LabelFrameCanvasItem(QgsMapCanvasItem):
 
 
 class LabelOverlayController(QObject):
-    """Керує відображенням рамок індивідуальних підписів при зміні вибору."""
+    """Керує відображенням та переміщенням рамок індивідуальних підписів."""
+
+    _DRAG_THRESHOLD_PX = 2.0
+    _PREVIEW_INTERVAL_MS = 45
 
     def __init__(self, canvas, plugin):
         super().__init__(canvas)
         self._canvas = canvas
         self._plugin = plugin
         self._items = {}
-        self._event_filter_installed = False
+        self._drag_state = None
+        self._hover_cursor_active = False
+        self._viewport_filter_installed = False
+        self._canvas_filter_installed = False
+        self._mouse_tracking_was_enabled = False
+
+        self._preview_timer = QTimer(self)
+        self._preview_timer.setSingleShot(True)
+        self._preview_timer.setInterval(self._PREVIEW_INTERVAL_MS)
+        self._preview_timer.timeout.connect(self._flush_preview_repaint)
 
         if self._canvas is not None:
+            self._canvas.installEventFilter(self)
+            self._canvas_filter_installed = True
+
             viewport = (
                 self._canvas.viewport()
                 if hasattr(self._canvas, 'viewport')
                 else None
             )
             if viewport is not None:
+                self._mouse_tracking_was_enabled = viewport.hasMouseTracking()
+                viewport.setMouseTracking(True)
                 viewport.installEventFilter(self)
-                self._event_filter_installed = True
+                self._viewport_filter_installed = True
 
             self._canvas.selectionChanged.connect(self.sync_selection_frames)
             self._canvas.mapCanvasRefreshed.connect(self.sync_selection_frames)
@@ -131,11 +208,379 @@ class LabelOverlayController(QObject):
         self.sync_selection_frames()
 
     def eventFilter(self, obj, event):
-        # Етап 1: зарезервовано для взаємодії з рамками без підміни QgsMapTool.
+        if self._canvas is None:
+            return False
+
+        etype = event.type()
+        if obj is self._canvas:
+            if (
+                etype == QEvent.Type.KeyPress
+                and self._drag_state is not None
+                and event.key() == Qt.Key.Key_Escape
+            ):
+                self._cancel_drag()
+                return True
+            return False
+
+        viewport = (
+            self._canvas.viewport()
+            if hasattr(self._canvas, 'viewport')
+            else None
+        )
+        if obj is not viewport:
+            return False
+
+        if self._drag_state is not None:
+            if etype == QEvent.Type.MouseMove:
+                self._on_drag_move(event.position())
+                return True
+            if (
+                etype == QEvent.Type.MouseButtonRelease
+                and event.button() == Qt.MouseButton.LeftButton
+            ):
+                self._finish_drag(event.position())
+                return True
+            if (
+                etype == QEvent.Type.KeyPress
+                and event.key() == Qt.Key.Key_Escape
+            ):
+                self._cancel_drag()
+                return True
+            return False
+
+        if not self._items or self._is_edit_map_tool_active():
+            self._clear_hover_cursor()
+            return False
+
+        if etype == QEvent.Type.MouseMove:
+            item = self._item_at_viewport_pos(event.position())
+            if item is not None:
+                self._set_hover_cursor(Qt.CursorShape.OpenHandCursor)
+                return True
+            self._clear_hover_cursor()
+            return False
+
+        if etype == QEvent.Type.Leave:
+            self._clear_hover_cursor()
+            return False
+
+        if (
+            etype == QEvent.Type.MouseButtonPress
+            and event.button() == Qt.MouseButton.LeftButton
+            and event.modifiers() == Qt.KeyboardModifier.NoModifier
+        ):
+            hit = self._item_entry_at_viewport_pos(event.position())
+            if hit is not None:
+                key, item = hit
+                if self._begin_drag(key, item, event.position()):
+                    return True
+
         return False
+
+    def _is_edit_map_tool_active(self):
+        if self._canvas is None:
+            return False
+        tool = self._canvas.mapTool()
+        if tool is None:
+            return False
+        return bool(tool.flags() & QgsMapTool.Flag.EditTool)
+
+    def _item_entry_at_viewport_pos(self, viewport_pos):
+        if self._canvas is None:
+            return None
+        scene_pos = self._canvas.mapToScene(viewport_pos.toPoint())
+        for key, item in reversed(list(self._items.items())):
+            if item.contains_scene_point(scene_pos):
+                return key, item
+        return None
+
+    def _item_at_viewport_pos(self, viewport_pos):
+        entry = self._item_entry_at_viewport_pos(viewport_pos)
+        return entry[1] if entry is not None else None
+
+    def _viewport_to_map(self, viewport_pos):
+        transform = self._canvas.getCoordinateTransform()
+        pt = viewport_pos.toPoint()
+        return transform.toMapCoordinates(pt.x(), pt.y())
+
+    def _set_hover_cursor(self, shape):
+        viewport = (
+            self._canvas.viewport()
+            if self._canvas is not None and hasattr(self._canvas, 'viewport')
+            else None
+        )
+        if viewport is not None:
+            viewport.setCursor(shape)
+            self._hover_cursor_active = True
+
+    def _clear_hover_cursor(self):
+        if not self._hover_cursor_active:
+            return
+        viewport = (
+            self._canvas.viewport()
+            if self._canvas is not None and hasattr(self._canvas, 'viewport')
+            else None
+        )
+        if viewport is not None:
+            viewport.unsetCursor()
+        self._hover_cursor_active = False
+
+    def _begin_drag(self, key, item, viewport_pos):
+        layer_id, feature_pk, label_id, _ = key
+        layer = QgsProject.instance().mapLayer(layer_id)
+        if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
+            return False
+
+        try:
+            storage = LabelStorage(layer)
+            record = (
+                storage.get_record(feature_pk, label_id)
+                if storage.table_exists()
+                else None
+            )
+        except LabelStorageError:
+            return False
+
+        if record is None:
+            return False
+
+        start_corners = item.corners_map()
+        if len(start_corners) < 4:
+            return False
+
+        canvas_crs = self._canvas.mapSettings().destinationCrs()
+        storage_crs = QgsProject.instance().crs()
+
+        if record['point'] is not None:
+            start_anchor_map = LabelStorage.transform_point(
+                record['point'], storage_crs, canvas_crs
+            )
+        else:
+            start_anchor_map = item.anchor_map(record['rotation_deg'])
+            if start_anchor_map is None:
+                return False
+
+        start_record = {
+            'fid': record['fid'],
+            'id': record['id'],
+            'layer_key': record['layer_key'],
+            'feature_id': record['feature_id'],
+            'label_id': record['label_id'],
+            'point': (
+                QgsPointXY(record['point'])
+                if record['point'] is not None
+                else None
+            ),
+            'rotation_deg': record['rotation_deg'],
+            'font_size_mm': record['font_size_mm'],
+        }
+
+        self._drag_state = {
+            'key': key,
+            'item': item,
+            'layer': layer,
+            'feature_pk': feature_pk,
+            'label_id': label_id,
+            'start_corners': start_corners,
+            'start_rotation_deg': item.rotation_deg(),
+            'start_mouse_px': QPointF(viewport_pos),
+            'start_mouse_map': self._viewport_to_map(viewport_pos),
+            'start_anchor_map': start_anchor_map,
+            'start_record': start_record,
+            'moved': False,
+        }
+        self._set_hover_cursor(Qt.CursorShape.ClosedHandCursor)
+        return True
+
+    def _on_drag_move(self, viewport_pos):
+        state = self._drag_state
+        if state is None:
+            return
+
+        if not state['moved']:
+            dx_px = viewport_pos.x() - state['start_mouse_px'].x()
+            dy_px = viewport_pos.y() - state['start_mouse_px'].y()
+            if math.hypot(dx_px, dy_px) < self._DRAG_THRESHOLD_PX:
+                return
+            state['moved'] = True
+
+        cur_map = self._viewport_to_map(viewport_pos)
+        dx = cur_map.x() - state['start_mouse_map'].x()
+        dy = cur_map.y() - state['start_mouse_map'].y()
+
+        moved_corners = [
+            QgsPointXY(pt.x() + dx, pt.y() + dy)
+            for pt in state['start_corners']
+        ]
+        state['item'].set_corners(moved_corners)
+
+        new_anchor_map = QgsPointXY(
+            state['start_anchor_map'].x() + dx,
+            state['start_anchor_map'].y() + dy,
+        )
+        self._apply_preview_point(state, new_anchor_map)
+
+    def _apply_preview_point(self, state, anchor_map):
+        manager = getattr(self._plugin, 'label_override_manager', None)
+        if manager is None:
+            return
+
+        canvas_crs = self._canvas.mapSettings().destinationCrs()
+        storage_crs = QgsProject.instance().crs()
+        preview_point = LabelStorage.transform_point(
+            anchor_map, canvas_crs, storage_crs
+        )
+
+        preview_record = dict(state['start_record'])
+        preview_record['point'] = preview_point
+        try:
+            manager.record_changed(
+                state['layer'],
+                state['feature_pk'],
+                state['label_id'],
+                preview_record,
+            )
+        except (TypeError, ValueError):
+            return
+
+        if not self._canvas.isDrawing():
+            self._preview_timer.stop()
+            state['layer'].triggerRepaint()
+        elif not self._preview_timer.isActive():
+            self._preview_timer.start()
+
+    def _flush_preview_repaint(self):
+        state = self._drag_state
+        if state is None or self._canvas is None:
+            return
+        layer = state['layer']
+        if isinstance(layer, QgsVectorLayer) and layer.isValid():
+            layer.triggerRepaint()
+
+    def _finish_drag(self, viewport_pos):
+        self._preview_timer.stop()
+        state = self._drag_state
+        self._drag_state = None
+
+        if state is None:
+            self._clear_hover_cursor()
+            return
+
+        item = self._items.get(state['key'])
+        if item is not None and item.contains_scene_point(
+            self._canvas.mapToScene(viewport_pos.toPoint())
+        ):
+            self._set_hover_cursor(Qt.CursorShape.OpenHandCursor)
+        else:
+            self._clear_hover_cursor()
+
+        if not state['moved']:
+            return
+
+        cur_map = self._viewport_to_map(viewport_pos)
+        dx = cur_map.x() - state['start_mouse_map'].x()
+        dy = cur_map.y() - state['start_mouse_map'].y()
+        if dx == 0.0 and dy == 0.0:
+            self._rollback_drag_state(state)
+            return
+
+        new_anchor_map = QgsPointXY(
+            state['start_anchor_map'].x() + dx,
+            state['start_anchor_map'].y() + dy,
+        )
+        layer = state['layer']
+        if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
+            return
+
+        canvas_crs = self._canvas.mapSettings().destinationCrs()
+        point_for_storage = LabelStorage.transform_point(
+            new_anchor_map, canvas_crs, layer.crs()
+        )
+
+        try:
+            storage = LabelStorage(layer)
+            saved_record = storage.update_record(
+                state['feature_pk'],
+                state['label_id'],
+                point=point_for_storage,
+            )
+        except Exception as error:
+            QgsMessageLog.logMessage(
+                f'Не вдалося зберегти нове положення підпису: {error}',
+                'topo_ua',
+                Qgis.MessageLevel.Warning,
+            )
+            self._rollback_drag_state(state)
+            QMessageBox.warning(
+                self._plugin.iface.mainWindow()
+                if self._plugin is not None and hasattr(self._plugin, 'iface')
+                else None,
+                'Індивідуальний підпис',
+                f'Не вдалося зберегти положення підпису:\n{error}',
+            )
+            return
+
+        moved_corners = [
+            QgsPointXY(pt.x() + dx, pt.y() + dy)
+            for pt in state['start_corners']
+        ]
+        state['item'].set_corners(moved_corners)
+
+        manager = getattr(self._plugin, 'label_override_manager', None)
+        if manager is not None and saved_record is not None:
+            try:
+                manager.record_changed(
+                    layer,
+                    state['feature_pk'],
+                    state['label_id'],
+                    saved_record,
+                )
+            except (TypeError, ValueError):
+                pass
+
+        layer.triggerRepaint()
+        if self._canvas is not None:
+            self._canvas.refresh()
+
+    def _cancel_drag(self):
+        self._preview_timer.stop()
+        state = self._drag_state
+        self._drag_state = None
+        self._clear_hover_cursor()
+        if state is not None:
+            self._rollback_drag_state(state)
+
+    def _rollback_drag_state(self, state):
+        item = state['item']
+        if state['key'] in self._items:
+            item.set_geometry(
+                state['start_corners'],
+                state['start_rotation_deg'],
+            )
+        layer = state['layer']
+        manager = getattr(self._plugin, 'label_override_manager', None)
+        if (
+            manager is not None
+            and isinstance(layer, QgsVectorLayer)
+            and layer.isValid()
+        ):
+            try:
+                manager.record_changed(
+                    layer,
+                    state['feature_pk'],
+                    state['label_id'],
+                    state['start_record'],
+                )
+            except (TypeError, ValueError):
+                pass
+            layer.triggerRepaint()
+        if self._canvas is not None:
+            self._canvas.refresh()
 
     def sync_selection_frames(self, *args):
         if self._canvas is None:
+            return
+        if self._drag_state is not None:
             return
 
         selected_pairs = self._selected_vector_features()
@@ -178,18 +623,18 @@ class LabelOverlayController(QObject):
                         continue
 
                     boxes = self._boxes_for_label_positions(positions)
-                    for idx, corners in enumerate(boxes):
+                    for idx, (corners, rot_deg) in enumerate(boxes):
                         key = (layer.id(), feature_pk, label_id, idx)
-                        desired[key] = corners
+                        desired[key] = (corners, rot_deg)
 
         for key in list(self._items.keys()):
             if key not in desired:
                 self._remove_item(key)
 
-        for key, corners in desired.items():
+        for key, (corners, rot_deg) in desired.items():
             item = self._items.get(key)
             if item is not None:
-                item.set_corners(corners)
+                item.set_geometry(corners, rot_deg)
             else:
                 layer_id, feature_pk, label_id, _ = key
                 self._items[key] = LabelFrameCanvasItem(
@@ -198,6 +643,7 @@ class LabelOverlayController(QObject):
                     feature_pk,
                     label_id,
                     corners,
+                    rot_deg,
                 )
 
     def _selected_vector_features(self):
@@ -241,13 +687,16 @@ class LabelOverlayController(QObject):
         for pos in standalone:
             corners = list(pos.cornerPoints or ())
             if len(corners) >= 4:
-                boxes.append(corners[:4])
+                rot_deg = (-float(getattr(pos, 'rotation', 0.0))) % 360.0
+                boxes.append((corners[:4], rot_deg))
 
         for group_positions in grouped.values():
             if len(group_positions) == 1:
-                corners = list(group_positions[0].cornerPoints or ())
+                pos = group_positions[0]
+                corners = list(pos.cornerPoints or ())
                 if len(corners) >= 4:
-                    boxes.append(corners[:4])
+                    rot_deg = (-float(getattr(pos, 'rotation', 0.0))) % 360.0
+                    boxes.append((corners[:4], rot_deg))
             else:
                 box = cls._oriented_box_for_group(group_positions)
                 if box is not None:
@@ -271,6 +720,7 @@ class LabelOverlayController(QObject):
             return None
 
         ux, uy = 1.0, 0.0
+        rot_deg = 0.0
         if len(centers) >= 2:
             dx = centers[-1][0] - centers[0][0]
             dy = centers[-1][1] - centers[0][1]
@@ -278,6 +728,7 @@ class LabelOverlayController(QObject):
             if length > 1e-9:
                 ux = dx / length
                 uy = dy / length
+                rot_deg = (-math.degrees(math.atan2(uy, ux))) % 360.0
         vx, vy = -uy, ux
 
         s_vals = [pt.x() * ux + pt.y() * uy for pt in all_pts]
@@ -285,15 +736,20 @@ class LabelOverlayController(QObject):
         s_min, s_max = min(s_vals), max(s_vals)
         t_min, t_max = min(t_vals), max(t_vals)
 
-        return [
+        corners = [
             QgsPointXY(s_min * ux + t_min * vx, s_min * uy + t_min * vy),
             QgsPointXY(s_max * ux + t_min * vx, s_max * uy + t_min * vy),
             QgsPointXY(s_max * ux + t_max * vx, s_max * uy + t_max * vy),
             QgsPointXY(s_min * ux + t_max * vx, s_min * uy + t_max * vy),
         ]
+        return corners, rot_deg
 
     def _on_layers_removed(self, layer_ids):
         removed = set(layer_ids)
+        if self._drag_state is not None and self._drag_state['key'][0] in removed:
+            self._preview_timer.stop()
+            self._drag_state = None
+            self._clear_hover_cursor()
         for key in list(self._items.keys()):
             if key[0] in removed:
                 self._remove_item(key)
@@ -303,6 +759,7 @@ class LabelOverlayController(QObject):
         if item is None:
             return
         try:
+            item._canvas = None
             item.hide()
             scene = item.scene()
             if scene is not None:
@@ -311,24 +768,41 @@ class LabelOverlayController(QObject):
             pass
 
     def clear_frames(self):
+        if self._drag_state is not None:
+            self._preview_timer.stop()
+            self._drag_state = None
+            self._clear_hover_cursor()
         for key in list(self._items.keys()):
             self._remove_item(key)
 
     def cleanup(self):
+        self._preview_timer.stop()
         self.clear_frames()
         if self._canvas is not None:
-            if self._event_filter_installed:
-                viewport = (
-                    self._canvas.viewport()
-                    if hasattr(self._canvas, 'viewport')
-                    else None
-                )
-                if viewport is not None:
+            if self._canvas_filter_installed:
+                try:
+                    self._canvas.removeEventFilter(self)
+                except RuntimeError:
+                    pass
+                self._canvas_filter_installed = False
+
+            viewport = (
+                self._canvas.viewport()
+                if hasattr(self._canvas, 'viewport')
+                else None
+            )
+            if viewport is not None:
+                if self._viewport_filter_installed:
                     try:
                         viewport.removeEventFilter(self)
                     except RuntimeError:
                         pass
-                self._event_filter_installed = False
+                    self._viewport_filter_installed = False
+                try:
+                    viewport.setMouseTracking(self._mouse_tracking_was_enabled)
+                except RuntimeError:
+                    pass
+
             try:
                 self._canvas.selectionChanged.disconnect(
                     self.sync_selection_frames
