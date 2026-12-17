@@ -1,5 +1,5 @@
 {
   "name": "6 Пункти орієнтирні",
-  "geometry": "Point",
+  "geometry": "MultiPointZM",
   "fields": []
 }

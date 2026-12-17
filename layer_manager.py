@@ -26,6 +26,7 @@ from qgis.core import (
 )
 
 from .settings import is_developer_mode
+from .label_storage import LabelStorage, LabelStorageError
 
 
 DEBUG = True
@@ -342,6 +343,11 @@ class TopoUaLayerManager:
             existing.setCustomProperty('topo_ua/resource_qml', str(qml_path))
             existing.setCustomProperty('topo_ua/gpkg_path', str(gpkg_path))
             self._connect_layer(existing)
+            try:
+                storage = LabelStorage(existing)
+                storage.ensure_table()
+            except LabelStorageError as error:
+                self._error(f'Не вдалося ініціалізувати таблицю індивідуальних підписів: {error}')
             return existing
 
         layer = self._create_memory_layer(
@@ -387,6 +393,11 @@ class TopoUaLayerManager:
             project.removeMapLayer(stored_layer.id())
             return None
         self._connect_layer(stored_layer)
+        try:
+            storage = LabelStorage(stored_layer)
+            storage.ensure_table()
+        except LabelStorageError as error:
+            self._error(f'Не вдалося ініціалізувати таблицю індивідуальних підписів: {error}')
         if not self._sync_layer(stored_layer, report_errors=True):
             project.removeMapLayer(stored_layer.id())
             return None

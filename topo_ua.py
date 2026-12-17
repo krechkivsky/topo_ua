@@ -5,9 +5,17 @@ import re
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import (
     QAction,
+    QDialog,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QHBoxLayout,
     QInputDialog,
+    QLabel,
+    QLineEdit,
     QMenu,
     QMessageBox,
+    QPushButton,
+    QVBoxLayout,
 )
 from qgis.PyQt.QtCore import Qt
 from qgis.core import (
@@ -93,6 +101,7 @@ class TopoUa:
         self.label_override_manager.register()
         self._label_edit_tool = LabelEditMapTool(self._canvas, self)
         self._label_edit_active = False
+        self._label_edit_windows = {}
         project = QgsProject.instance()
         project.layerWasAdded.connect(self._on_label_layer_added)
         project.layersWillBeRemoved.connect(self._on_label_layers_removed)
@@ -101,6 +110,7 @@ class TopoUa:
         self._canvas.contextMenuAboutToShow.connect(
             self._add_reverse_context_action)
         self._canvas.mapToolSet.connect(self._on_canvas_map_tool_set)
+        self._canvas.selectionChanged.connect(self._on_selection_changed)
 
     def initGui(self):
         self.action = QAction(
@@ -117,6 +127,11 @@ class TopoUa:
             try:
                 self._canvas.contextMenuAboutToShow.disconnect(
                     self._add_reverse_context_action)
+            except (TypeError, RuntimeError):
+                pass
+            try:
+                self._canvas.selectionChanged.disconnect(
+                    self._on_selection_changed)
             except (TypeError, RuntimeError):
                 pass
             self._canvas = None
@@ -137,6 +152,9 @@ class TopoUa:
             if self._label_edit_active:
                 self._label_edit_tool.deactivate()
             self._label_edit_tool = None
+        for key in list(self._label_edit_windows.keys()):
+            self._close_label_edit_window(key)
+        self._label_edit_windows = {}
         if self.layer_manager:
             self.layer_manager.unload()
             self.layer_manager = None
@@ -1003,6 +1021,167 @@ class TopoUa:
         layer.triggerRepaint()
         if self._canvas is not None:
             self._canvas.refresh()
+
+    # ------------------------------------------------------------------
+    # Вікно редагування індивідуальних підписів
+    # ------------------------------------------------------------------
+
+    class _LabelEditDialog(QDialog):
+        """Не-модальне вікно редагування одного індивідуального підпису."""
+
+        def __init__(self, plugin, layer, feature_id, label_id, record):
+            super().__init__(plugin.iface.mainWindow())
+            self.plugin = plugin
+            self.layer = layer
+            self.feature_id = feature_id
+            self.label_id = label_id
+            self.setWindowTitle(f'Індивідуальний підпис: {label_id}')
+            self.setModal(False)
+
+            layout = QVBoxLayout(self)
+
+            # Положення X
+            layout.addWidget(QLabel('Положення X (м):'))
+            self.spin_x = QDoubleSpinBox()
+            self.spin_x.setRange(-999999.0, 999999.0)
+            self.spin_x.setDecimals(3)
+            self.spin_x.setValue(record['point'].x() if record['point'] else 0.0)
+            layout.addWidget(self.spin_x)
+
+            # Положення Y
+            layout.addWidget(QLabel('Положення Y (м):'))
+            self.spin_y = QDoubleSpinBox()
+            self.spin_y.setRange(-999999.0, 999999.0)
+            self.spin_y.setDecimals(3)
+            self.spin_y.setValue(record['point'].y() if record['point'] else 0.0)
+            layout.addWidget(self.spin_y)
+
+            # Кут повороту
+            layout.addWidget(QLabel('Кут повороту (град.):'))
+            self.spin_angle = QDoubleSpinBox()
+            self.spin_angle.setRange(0.0, 359.999)
+            self.spin_angle.setDecimals(2)
+            self.spin_angle.setValue(record['rotation_deg'] if record['rotation_deg'] is not None else 0.0)
+            layout.addWidget(self.spin_angle)
+
+            # Кегль
+            layout.addWidget(QLabel('Кегль (мм):'))
+            self.spin_size = QDoubleSpinBox()
+            self.spin_size.setRange(0.1, 100.0)
+            self.spin_size.setDecimals(2)
+            self.spin_size.setValue(record['font_size_mm'] if record['font_size_mm'] is not None else 3.0)
+            layout.addWidget(self.spin_size)
+
+            # Кнопки
+            buttons = QDialogButtonBox(
+                QDialogButtonBox.StandardButton.Ok |
+                QDialogButtonBox.StandardButton.Cancel)
+            buttons.accepted.connect(self._apply)
+            buttons.rejected.connect(self.reject)
+            layout.addWidget(buttons)
+
+        def _apply(self):
+            storage = LabelStorage(self.layer)
+            try:
+                storage.update_record(
+                    self.feature_id,
+                    self.label_id,
+                    point=QgsPointXY(self.spin_x.value(), self.spin_y.value()),
+                    rotation_deg=self.spin_angle.value(),
+                    font_size_mm=self.spin_size.value(),
+                )
+                self.plugin.label_override_manager.record_changed(
+                    self.layer, self.feature_id, self.label_id,
+                    {
+                        'point': QgsPointXY(self.spin_x.value(), self.spin_y.value()),
+                        'rotation_deg': self.spin_angle.value(),
+                        'font_size_mm': self.spin_size.value(),
+                    },
+                )
+                self.plugin._refresh_label_layer(self.layer)
+                self.accept()
+            except LabelStorageError as error:
+                QMessageBox.warning(
+                    self.plugin.iface.mainWindow(),
+                    'Індивідуальний підпис',
+                    str(error),
+                )
+
+    def _on_selection_changed(self):
+        """Обробник зміни вибору об'єктів на полотні."""
+        layer_features_pairs = self._find_selected_features()
+        if layer_features_pairs is None:
+            self._hide_label_edit_windows()
+            return
+
+        # Збираємо поточні ключі вибраних об'єктів та їх підписів
+        current_keys = set()
+        for layer, features in layer_features_pairs:
+            try:
+                storage = LabelStorage(layer)
+                if not storage.table_exists():
+                    storage.ensure_table()
+            except LabelStorageError:
+                continue
+            for feature in features:
+                try:
+                    feature_id = storage.feature_id_for_feature(feature)
+                except LabelStorageError:
+                    continue
+                try:
+                    labels = self._rendered_labels_for_feature(layer, feature)
+                except LabelStorageError:
+                    continue
+                for label in labels:
+                    label_id = label['label_id']
+                    key = (layer.id(), feature_id, label_id)
+                    current_keys.add(key)
+
+                    # Якщо вікно ще не відкрите — створюємо/отримуємо запис та відкриваємо вікно
+                    if key not in self._label_edit_windows:
+                        record = storage.get_record(feature_id, label_id)
+                        if record is None:
+                            # Створюємо запис із значеннями за замовчуванням
+                            try:
+                                record = storage.create_record(
+                                    feature_id,
+                                    label_id,
+                                    point=None,
+                                    rotation_deg=None,
+                                    font_size_mm=None,
+                                )
+                            except LabelStorageError:
+                                continue
+                        if record is None:
+                            continue
+                        try:
+                            dialog = self._LabelEditDialog(
+                                self, layer, feature_id, label_id, record)
+                            dialog.show()
+                            self._label_edit_windows[key] = dialog
+                        except Exception:
+                            continue
+
+        # Закриваємо вікна для об'єктів, яких більше немає у виборі
+        keys_to_close = [
+            key for key in self._label_edit_windows
+            if key not in current_keys
+        ]
+        for key in keys_to_close:
+            self._close_label_edit_window(key)
+
+    def _close_label_edit_window(self, key):
+        dialog = self._label_edit_windows.pop(key, None)
+        if dialog is not None:
+            try:
+                dialog.reject()
+            except (RuntimeError, AttributeError):
+                pass
+
+    def _hide_label_edit_windows(self):
+        for key in list(self._label_edit_windows.keys()):
+            self._close_label_edit_window(key)
+
 
     # ------------------------------------------------------------------
     # Інтерактивне редагування підпису (сітка 3x3)
