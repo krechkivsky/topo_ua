@@ -549,6 +549,16 @@ class LabelOverlayController(QObject):
             if record['rotation_deg'] is not None
             else item.rotation_deg()
         )
+        canvas_crs = self._canvas.mapSettings().destinationCrs()
+        storage_crs = QgsProject.instance().crs()
+        if record['point'] is not None:
+            start_anchor_map = LabelStorage.transform_point(
+                record['point'], storage_crs, canvas_crs
+            )
+        else:
+            start_anchor_map = item.anchor_map(start_rotation_deg)
+            if start_anchor_map is None:
+                return False
 
         start_record = {
             'fid': record['fid'],
@@ -576,6 +586,7 @@ class LabelOverlayController(QObject):
             'start_center_map': start_center_map,
             'start_angle_deg': start_angle_deg,
             'start_rotation_deg': start_rotation_deg,
+            'start_anchor_map': start_anchor_map,
             'start_mouse_px': QPointF(viewport_pos),
             'start_record': start_record,
             'moved': False,
@@ -622,7 +633,10 @@ class LabelOverlayController(QObject):
             state['start_corners'], state['start_center_map'], delta_deg
         )
         state['item'].set_geometry(rotated_corners, new_rotation_deg)
-        self._apply_preview_rotation(state, new_rotation_deg)
+        new_anchor_map = self._rotate_corners_cw(
+            [state['start_anchor_map']], state['start_center_map'], delta_deg
+        )[0]
+        self._apply_preview_rotation(state, new_rotation_deg, new_anchor_map)
 
     def _rotation_delta_deg(self, state, viewport_pos):
         scene_center = state['item'].toCanvasCoordinates(
@@ -656,13 +670,20 @@ class LabelOverlayController(QObject):
             )
         return rotated
 
-    def _apply_preview_rotation(self, state, rotation_deg):
+    def _apply_preview_rotation(self, state, rotation_deg, anchor_map):
         manager = getattr(self._plugin, 'label_override_manager', None)
         if manager is None:
             return
 
+        canvas_crs = self._canvas.mapSettings().destinationCrs()
+        storage_crs = QgsProject.instance().crs()
+        preview_point = LabelStorage.transform_point(
+            anchor_map, canvas_crs, storage_crs
+        )
+
         preview_record = dict(state['start_record'])
         preview_record['rotation_deg'] = rotation_deg
+        preview_record['point'] = preview_point
         try:
             manager.record_changed(
                 state['layer'],
@@ -971,7 +992,14 @@ class LabelOverlayController(QObject):
         new_rotation_deg = round(
             (state['start_rotation_deg'] + delta_deg) % 360.0, 2
         )
-        if state['start_record']['rotation_deg'] is not None:
+        applied_delta_deg = (
+            (new_rotation_deg - state['start_rotation_deg'] + 180.0) % 360.0
+            - 180.0
+        )
+        if (
+            state['start_record']['rotation_deg'] is not None
+            and state['start_record']['point'] is not None
+        ):
             orig = float(state['start_record']['rotation_deg']) % 360.0
             diff = abs((new_rotation_deg - orig + 180.0) % 360.0 - 180.0)
             if diff < 1e-4:
@@ -982,11 +1010,22 @@ class LabelOverlayController(QObject):
         if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
             return
 
+        new_anchor_map = self._rotate_corners_cw(
+            [state['start_anchor_map']],
+            state['start_center_map'],
+            applied_delta_deg,
+        )[0]
+        canvas_crs = self._canvas.mapSettings().destinationCrs()
+        point_for_storage = LabelStorage.transform_point(
+            new_anchor_map, canvas_crs, layer.crs()
+        )
+
         try:
             storage = LabelStorage(layer)
             saved_record = storage.update_record(
                 state['feature_pk'],
                 state['label_id'],
+                point=point_for_storage,
                 rotation_deg=new_rotation_deg,
             )
         except Exception as error:
@@ -1006,7 +1045,9 @@ class LabelOverlayController(QObject):
             return
 
         rotated_corners = self._rotate_corners_cw(
-            state['start_corners'], state['start_center_map'], delta_deg
+            state['start_corners'],
+            state['start_center_map'],
+            applied_delta_deg,
         )
         state['item'].set_geometry(rotated_corners, new_rotation_deg)
 
