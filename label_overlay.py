@@ -8,6 +8,9 @@
 Етап 2:
 - Переміщення індивідуалізованого підпису шляхом перетягування його рамки мишею
   з прев'ю в реальному часі та збереженням лише координат у `topo_ua_individual_labels`.
+Етап 3:
+- Масштабування індивідуалізованого підпису коліщатком миші над його рамкою
+  зі збереженням лише розміру шрифту у `topo_ua_individual_labels`.
 - Не відкриває діалоги, не створює порожніх записів у GPKG та не змінює активний
   інструмент QGIS.
 """
@@ -17,7 +20,14 @@ import math
 from qgis.PyQt.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer
 from qgis.PyQt.QtGui import QColor, QPainter, QPen, QPolygonF
 from qgis.PyQt.QtWidgets import QMessageBox
-from qgis.core import Qgis, QgsMessageLog, QgsPointXY, QgsProject, QgsVectorLayer
+from qgis.core import (
+    Qgis,
+    QgsMessageLog,
+    QgsPointXY,
+    QgsProject,
+    QgsRuleBasedLabeling,
+    QgsVectorLayer,
+)
 from qgis.gui import QgsMapCanvasItem, QgsMapTool
 
 from .label_storage import LabelStorage, LabelStorageError
@@ -166,6 +176,11 @@ class LabelOverlayController(QObject):
 
     _DRAG_THRESHOLD_PX = 2.0
     _PREVIEW_INTERVAL_MS = 45
+    _WHEEL_COMMIT_DELAY_MS = 220
+    _WHEEL_STEP_MM = 0.10
+    _WHEEL_FINE_STEP_MM = 0.05
+    _MIN_FONT_SIZE_MM = 0.2
+    _MAX_FONT_SIZE_MM = 100.0
 
     def __init__(self, canvas, plugin):
         super().__init__(canvas)
@@ -173,6 +188,7 @@ class LabelOverlayController(QObject):
         self._plugin = plugin
         self._items = {}
         self._drag_state = None
+        self._pending_wheel = None
         self._hover_cursor_active = False
         self._viewport_filter_installed = False
         self._canvas_filter_installed = False
@@ -182,6 +198,11 @@ class LabelOverlayController(QObject):
         self._preview_timer.setSingleShot(True)
         self._preview_timer.setInterval(self._PREVIEW_INTERVAL_MS)
         self._preview_timer.timeout.connect(self._flush_preview_repaint)
+
+        self._wheel_commit_timer = QTimer(self)
+        self._wheel_commit_timer.setSingleShot(True)
+        self._wheel_commit_timer.setInterval(self._WHEEL_COMMIT_DELAY_MS)
+        self._wheel_commit_timer.timeout.connect(self._commit_pending_wheel)
 
         if self._canvas is not None:
             self._canvas.installEventFilter(self)
@@ -275,6 +296,14 @@ class LabelOverlayController(QObject):
                 if self._begin_drag(key, item, event.position()):
                     return True
 
+        if etype == QEvent.Type.Wheel:
+            hit = self._item_entry_at_viewport_pos(event.position())
+            if hit is not None:
+                key, item = hit
+                self._handle_wheel_over_item(key, item, event)
+                event.accept()
+                return True
+
         return False
 
     def _is_edit_map_tool_active(self):
@@ -326,6 +355,7 @@ class LabelOverlayController(QObject):
         self._hover_cursor_active = False
 
     def _begin_drag(self, key, item, viewport_pos):
+        self._commit_pending_wheel()
         layer_id, feature_pk, label_id, _ = key
         layer = QgsProject.instance().mapLayer(layer_id)
         if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
@@ -450,12 +480,262 @@ class LabelOverlayController(QObject):
             self._preview_timer.start()
 
     def _flush_preview_repaint(self):
-        state = self._drag_state
-        if state is None or self._canvas is None:
+        if self._canvas is None:
             return
-        layer = state['layer']
+        state = self._drag_state
+        if state is not None:
+            layer = state['layer']
+        elif self._pending_wheel is not None:
+            layer = self._pending_wheel['layer']
+        else:
+            return
         if isinstance(layer, QgsVectorLayer) and layer.isValid():
             layer.triggerRepaint()
+
+    def _handle_wheel_over_item(self, key, item, event):
+        delta = event.angleDelta().y()
+        modifiers = event.modifiers()
+        if delta == 0 and (modifiers & Qt.KeyboardModifier.ShiftModifier):
+            delta = event.angleDelta().x()
+        if delta == 0:
+            return
+
+        if (
+            self._pending_wheel is not None
+            and self._pending_wheel['key'] != key
+        ):
+            self._commit_pending_wheel()
+
+        state = self._pending_wheel
+        if state is None:
+            state = self._start_wheel_state(key, item)
+            if state is None:
+                return
+            self._pending_wheel = state
+
+        steps = delta / 120.0
+        step_mm = (
+            self._WHEEL_FINE_STEP_MM
+            if (modifiers & Qt.KeyboardModifier.ShiftModifier)
+            else self._WHEEL_STEP_MM
+        )
+        old_size = state['current_size_mm']
+        new_size = max(
+            self._MIN_FONT_SIZE_MM,
+            min(
+                self._MAX_FONT_SIZE_MM,
+                round(old_size + steps * step_mm, 2),
+            ),
+        )
+        if new_size == old_size:
+            return
+
+        state['current_size_mm'] = new_size
+        self._scale_item_corners(item, old_size, new_size, state['origin_map'])
+        self._apply_preview_font_size(state, new_size)
+        self._wheel_commit_timer.start()
+
+    def _start_wheel_state(self, key, item):
+        layer_id, feature_pk, label_id, _ = key
+        layer = QgsProject.instance().mapLayer(layer_id)
+        if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
+            return None
+
+        try:
+            storage = LabelStorage(layer)
+            record = (
+                storage.get_record(feature_pk, label_id)
+                if storage.table_exists()
+                else None
+            )
+        except LabelStorageError:
+            return None
+
+        if record is None:
+            return None
+
+        start_size = (
+            float(record['font_size_mm'])
+            if record['font_size_mm'] is not None
+            else self._resolve_normative_font_size_mm(layer, label_id)
+        )
+        if start_size is None or start_size <= 0:
+            return None
+
+        corners = item.corners_map()
+        if len(corners) < 4:
+            return None
+
+        canvas_crs = self._canvas.mapSettings().destinationCrs()
+        storage_crs = QgsProject.instance().crs()
+        if record['point'] is not None:
+            origin_map = LabelStorage.transform_point(
+                record['point'], storage_crs, canvas_crs
+            )
+        else:
+            origin_map = QgsPointXY(
+                sum(pt.x() for pt in corners) / 4.0,
+                sum(pt.y() for pt in corners) / 4.0,
+            )
+
+        start_record = {
+            'fid': record['fid'],
+            'id': record['id'],
+            'layer_key': record['layer_key'],
+            'feature_id': record['feature_id'],
+            'label_id': record['label_id'],
+            'point': (
+                QgsPointXY(record['point'])
+                if record['point'] is not None
+                else None
+            ),
+            'rotation_deg': record['rotation_deg'],
+            'font_size_mm': record['font_size_mm'],
+        }
+
+        return {
+            'key': key,
+            'item': item,
+            'layer': layer,
+            'feature_pk': feature_pk,
+            'label_id': label_id,
+            'origin_map': origin_map,
+            'start_size_mm': start_size,
+            'current_size_mm': start_size,
+            'start_corners': corners,
+            'start_rotation_deg': item.rotation_deg(),
+            'start_record': start_record,
+        }
+
+    def _resolve_normative_font_size_mm(self, layer, label_id):
+        labeling = layer.labeling()
+        settings = None
+        if labeling is not None:
+            if isinstance(labeling, QgsRuleBasedLabeling):
+                settings = self._find_rule_settings(
+                    labeling.rootRule(), label_id
+                )
+            else:
+                settings = labeling.settings()
+        if settings is not None:
+            fmt = settings.format()
+            if (
+                fmt.sizeUnit() == Qgis.RenderUnit.Millimeters
+                and fmt.size() > 0
+            ):
+                return float(fmt.size())
+        return 3.0
+
+    @classmethod
+    def _find_rule_settings(cls, rule, label_id):
+        if rule is None:
+            return None
+        if rule.ruleKey() == label_id and rule.settings() is not None:
+            return rule.settings()
+        for child in rule.children():
+            found = cls._find_rule_settings(child, label_id)
+            if found is not None:
+                return found
+        return None
+
+    @staticmethod
+    def _scale_item_corners(item, old_size, new_size, origin_map):
+        if old_size <= 0 or origin_map is None:
+            return
+        factor = new_size / old_size
+        corners = item.corners_map()
+        if len(corners) < 4:
+            return
+        ox = origin_map.x()
+        oy = origin_map.y()
+        scaled = [
+            QgsPointXY(ox + (pt.x() - ox) * factor, oy + (pt.y() - oy) * factor)
+            for pt in corners
+        ]
+        item.set_corners(scaled)
+
+    def _apply_preview_font_size(self, state, font_size_mm):
+        manager = getattr(self._plugin, 'label_override_manager', None)
+        if manager is None:
+            return
+
+        preview_record = dict(state['start_record'])
+        preview_record['font_size_mm'] = font_size_mm
+        try:
+            manager.record_changed(
+                state['layer'],
+                state['feature_pk'],
+                state['label_id'],
+                preview_record,
+            )
+        except (TypeError, ValueError):
+            return
+
+        if not self._canvas.isDrawing():
+            self._preview_timer.stop()
+            state['layer'].triggerRepaint()
+        elif not self._preview_timer.isActive():
+            self._preview_timer.start()
+
+    def _commit_pending_wheel(self):
+        self._wheel_commit_timer.stop()
+        state = self._pending_wheel
+        self._pending_wheel = None
+        if state is None:
+            return
+
+        new_size = state['current_size_mm']
+        if (
+            state['start_record']['font_size_mm'] is not None
+            and new_size == float(state['start_record']['font_size_mm'])
+        ) or (
+            state['start_record']['font_size_mm'] is None
+            and new_size == state['start_size_mm']
+        ):
+            return
+
+        layer = state['layer']
+        if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
+            return
+
+        try:
+            storage = LabelStorage(layer)
+            saved_record = storage.update_record(
+                state['feature_pk'],
+                state['label_id'],
+                font_size_mm=new_size,
+            )
+        except Exception as error:
+            QgsMessageLog.logMessage(
+                f'Не вдалося зберегти розмір шрифту підпису: {error}',
+                'topo_ua',
+                Qgis.MessageLevel.Warning,
+            )
+            self._rollback_drag_state(state)
+            QMessageBox.warning(
+                self._plugin.iface.mainWindow()
+                if self._plugin is not None and hasattr(self._plugin, 'iface')
+                else None,
+                'Індивідуальний підпис',
+                f'Не вдалося зберегти розмір шрифту підпису:\n{error}',
+            )
+            return
+
+        manager = getattr(self._plugin, 'label_override_manager', None)
+        if manager is not None and saved_record is not None:
+            try:
+                manager.record_changed(
+                    layer,
+                    state['feature_pk'],
+                    state['label_id'],
+                    saved_record,
+                )
+            except (TypeError, ValueError):
+                pass
+
+        layer.triggerRepaint()
+        if self._canvas is not None:
+            self._canvas.refresh()
 
     def _finish_drag(self, viewport_pos):
         self._preview_timer.stop()
@@ -585,6 +865,7 @@ class LabelOverlayController(QObject):
 
         selected_pairs = self._selected_vector_features()
         if not selected_pairs:
+            self._commit_pending_wheel()
             self.clear_frames()
             return
 
@@ -629,6 +910,11 @@ class LabelOverlayController(QObject):
 
         for key in list(self._items.keys()):
             if key not in desired:
+                if (
+                    self._pending_wheel is not None
+                    and self._pending_wheel['key'] == key
+                ):
+                    self._commit_pending_wheel()
                 self._remove_item(key)
 
         for key, (corners, rot_deg) in desired.items():
@@ -746,6 +1032,12 @@ class LabelOverlayController(QObject):
 
     def _on_layers_removed(self, layer_ids):
         removed = set(layer_ids)
+        if (
+            self._pending_wheel is not None
+            and self._pending_wheel['key'][0] in removed
+        ):
+            self._wheel_commit_timer.stop()
+            self._pending_wheel = None
         if self._drag_state is not None and self._drag_state['key'][0] in removed:
             self._preview_timer.stop()
             self._drag_state = None
@@ -768,6 +1060,9 @@ class LabelOverlayController(QObject):
             pass
 
     def clear_frames(self):
+        if self._pending_wheel is not None:
+            self._wheel_commit_timer.stop()
+            self._pending_wheel = None
         if self._drag_state is not None:
             self._preview_timer.stop()
             self._drag_state = None
@@ -777,6 +1072,7 @@ class LabelOverlayController(QObject):
 
     def cleanup(self):
         self._preview_timer.stop()
+        self._commit_pending_wheel()
         self.clear_frames()
         if self._canvas is not None:
             if self._canvas_filter_installed:
