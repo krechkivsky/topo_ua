@@ -819,8 +819,12 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
 
         # Шаблону немає у бібліотеці
         if is_developer_mode():
+            tooltip_text = next(
+                (t for g, _, _, _, t in self._svg_group_records if g == group_id),
+                '')
             return self._dev_create_layer(
-                section_number, page_number, group_id, normative_id)
+                section_number, page_number, group_id, normative_id,
+                tooltip_text)
 
         self._offer_developer_mode(normative_id)
         return None
@@ -1023,7 +1027,8 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             _debug(f'_enter_editing_mode: {error}')
 
     def _dev_create_layer(
-            self, section_number, page_number, group_id, normative_id):
+            self, section_number, page_number, group_id, normative_id,
+            tooltip_text=''):
         project = QgsProject.instance()
         # 1. Встановити і зафіксувати робочий масштаб (без запиту користувачу)
         scale = self._layer_manager._working_scale(project, force_prompt=False)
@@ -1140,7 +1145,8 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
                             pass
 
         # 4. Назва нового шару
-        default_name = source_layer.name() if source_layer else 'Новий шар'
+        default_name = tooltip_text or (
+            source_layer.name() if source_layer else 'Новий шар')
         new_name, accepted = QInputDialog.getText(
             None, 'Назва нового шару', 'Введіть назву нового шару:',
             text=default_name)
