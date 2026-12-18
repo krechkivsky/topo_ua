@@ -1662,7 +1662,7 @@ anywhere in QGIS and return global screen position."""
             self._show_svg_page(saved_page_index, key)
             self._update_window_title()
 
-    def _update_svg_tooltip(self, text, scene_pos):
+    def _update_svg_tooltip(self, text, scene_pos=None):
         if text:
             view = self._svg_graphics_view
             if view is None:
