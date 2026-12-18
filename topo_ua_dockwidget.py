@@ -197,6 +197,7 @@ class _SvgGraphicsView(QtWidgets.QGraphicsView):
         self.cursor_callback = None
         self.group_click_callback = None
         self.group_context_callback = None
+        self.tooltip_callback = None
         self.group_records = []
 
     def fit_page(self):
@@ -219,13 +220,17 @@ class _SvgGraphicsView(QtWidgets.QGraphicsView):
     def mouseMoveEvent(self, event):
         super().mouseMoveEvent(event)
         scene_pos = self.mapToScene(event.position().toPoint())
+        group = self._group_record_at_scene_pos(scene_pos)
         cursor_shape = (
             QtCore.Qt.CursorShape.PointingHandCursor
-            if self._group_record_at_scene_pos(scene_pos)
+            if group
             else QtCore.Qt.CursorShape.ArrowCursor)
         self.viewport().setCursor(cursor_shape)
+        tooltip_text = group[4] if group else None
         if self.cursor_callback:
             self.cursor_callback(scene_pos)
+        if self.tooltip_callback:
+            self.tooltip_callback(tooltip_text, scene_pos)
 
     def mouseReleaseEvent(self, event):
         super().mouseReleaseEvent(event)
@@ -261,6 +266,8 @@ class _SvgGraphicsView(QtWidgets.QGraphicsView):
     def leaveEvent(self, event):
         if self.cursor_callback:
             self.cursor_callback(None)
+        if self.tooltip_callback:
+            self.tooltip_callback(None)
         super().leaveEvent(event)
 
 
@@ -722,6 +729,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         state['graphics_view'] = _SvgGraphicsView(
             scene, state['container'])
         state['graphics_view'].cursor_callback = self._update_svg_diagnostics
+        state['graphics_view'].tooltip_callback = self._update_svg_tooltip
         state['graphics_view'].group_click_callback = (
             lambda group_id, key=section_key:
             self._create_layer_for_group(key, group_id))
@@ -1235,9 +1243,10 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
                    'Знову клацніть на знак, щоб створити шар.')
 
     def _show_group_explanations(self, _group_id, description):
-        if description.startswith('0,'):
-            description = description[2:]
-        keys, invalid_parts = self._parse_explanation_keys(description)
+        normative_part, _tooltip_text = self._split_description(description)
+        if normative_part.startswith('0,'):
+            normative_part = normative_part[2:]
+        keys, invalid_parts = self._parse_explanation_keys(normative_part)
         fragments = [
             f'{key}. {self._explanations[key]}'
             for key in keys if key in self._explanations
@@ -1248,7 +1257,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         #         'Некоректні частини Description: '
         #         + ', '.join(invalid_parts),
         #         ''))
-        if not description.strip():
+        if not normative_part.strip():
             lines.append('Для цієї підгрупи окремі нормативні пояснення не задані.')
             lines.append('Спільні для всіх підгруп нормативні пояснення у головній групі.')
         elif not fragments:
@@ -1559,6 +1568,18 @@ anywhere in QGIS and return global screen position."""
         self._layer_manager.save_layer_as_library_template(layer)
 
     @staticmethod
+    def _split_description(description):
+        """Розділяє Description на першому символі '|'.
+
+        Повертає (normative_part, tooltip_text). Якщо '|' відсутній,
+        tooltip_text — порожній рядок, а normative_part — увесь Description.
+        """
+        if '|' in description:
+            index = description.index('|')
+            return description[:index], description[index + 1:]
+        return description, ''
+
+    @staticmethod
     def _parse_explanation_keys(description):
         keys = []
         invalid_parts = []
@@ -1639,8 +1660,19 @@ anywhere in QGIS and return global screen position."""
             saved_page_index = self._svg_page_indices.get(key, 0)
             self._activate_svg_state(svg_state)
             self._show_svg_page(saved_page_index, key)
-        self._update_window_title()
-        self._set_active_button(key)
+            self._update_window_title()
+
+    def _update_svg_tooltip(self, text, scene_pos):
+        if text:
+            view = self._svg_graphics_view
+            if view is None:
+                return
+            viewport_point = view.mapFromScene(scene_pos)
+            global_point = view.viewport().mapToGlobal(
+                QtCore.QPoint(int(viewport_point.x()), int(viewport_point.y())))
+            QtWidgets.QToolTip.showText(global_point, text, view.viewport())
+        else:
+            QtWidgets.QToolTip.hideText()
 
     def _width_for_svg(self):
         content_height = max(self.stack.height(), self.widget().height())
@@ -1704,7 +1736,7 @@ anywhere in QGIS and return global screen position."""
 
         active_groups = [
             (group_id, bounds, underlines)
-            for group_id, bounds, underlines, _ in self._svg_group_records
+            for group_id, bounds, underlines, _, _ in self._svg_group_records
             if bounds.contains(scene_pos)
         ]
         active_group_id = None
@@ -1714,7 +1746,7 @@ anywhere in QGIS and return global screen position."""
                 key=lambda record: record[1].width() * record[1].height())
         if active_group_id != self._active_group_id:
             self._active_group_id = active_group_id
-            for group_id, _, underlines, _ in self._svg_group_records:
+            for group_id, _, underlines, _, _ in self._svg_group_records:
                 for underline in underlines:
                     underline.setVisible(group_id == active_group_id)
             self._update_window_title()
@@ -1773,7 +1805,8 @@ anywhere in QGIS and return global screen position."""
                     description = child.text().strip()
                     break
                 child = child.nextSiblingElement()
-            records.append((group_id, group_bounds, underlines, description))
+            normative_part, tooltip_text = TopoUaDockWidget._split_description(description)
+            records.append((group_id, group_bounds, underlines, normative_part, tooltip_text))
         return records
 
     @staticmethod
