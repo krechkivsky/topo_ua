@@ -1,6 +1,6 @@
 {
   "name": "5.2 Точки зйомочних мереж тимчасові",
-  "geometry": "Point",
+  "geometry": "MultiPointZM",
   "fields": [
     {
       "name": "Номер пункту",

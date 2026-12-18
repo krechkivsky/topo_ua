@@ -334,7 +334,28 @@
       <dd_properties>
         <Option type="Map">
           <Option name="name" type="QString" value=""/>
-          <Option name="properties"/>
+          <Option name="properties" type="Map">
+            <Option name="LabelRotation" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="expression" type="QString" value="topo_ua_label_override('rotation', 'simple', attribute('fid'), '12_1___________________________________________d1427b00_38df_4426_b0bf_0238d5af58db')"/>
+              <Option name="type" type="int" value="3"/>
+            </Option>
+            <Option name="PositionX" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="expression" type="QString" value="topo_ua_label_override('position_x', 'simple', attribute('fid'), '12_1___________________________________________d1427b00_38df_4426_b0bf_0238d5af58db')"/>
+              <Option name="type" type="int" value="3"/>
+            </Option>
+            <Option name="PositionY" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="expression" type="QString" value="topo_ua_label_override('position_y', 'simple', attribute('fid'), '12_1___________________________________________d1427b00_38df_4426_b0bf_0238d5af58db')"/>
+              <Option name="type" type="int" value="3"/>
+            </Option>
+            <Option name="Size" type="Map">
+              <Option name="active" type="bool" value="true"/>
+              <Option name="expression" type="QString" value="topo_ua_label_override('size', 'simple', attribute('fid'), '12_1___________________________________________d1427b00_38df_4426_b0bf_0238d5af58db')"/>
+              <Option name="type" type="int" value="3"/>
+            </Option>
+          </Option>
           <Option name="type" type="QString" value="collection"/>
         </Option>
       </dd_properties>
