@@ -15,6 +15,7 @@ from qgis.core import (
     QgsMarkerSymbol,
     QgsMessageLog,
     QgsMultiLineString,
+    QgsMultiPoint,
     QgsPoint,
     QgsPointXY,
     QgsProject,
@@ -2479,7 +2480,7 @@ class _SlopeDigitizer:
 
         layer.setCustomProperty('topo_ua/bergshchir', kind)
         layer.setCustomProperty('topo_ua/gpkg_path', str(gpkg_path))
-        if geometry == 'LineString':
+        if QgsWkbTypes.flatType(layer.wkbType()) == QgsWkbTypes.MultiLineString:
             layer.renderer().setSymbol(QgsLineSymbol.createSimple({
                 'color': '0,0,0', 'width': str(LINE_WIDTH_MM),
                 'line_style': 'solid',
@@ -2605,14 +2606,22 @@ class _SlopeDigitizer:
             lower_dist = dist * bottom_length / top_length
             lower_pt_geom = lower_geom.interpolate(lower_dist)
 
-            upper_pt = upper_pt_geom.constGet()
-            lower_pt = lower_pt_geom.constGet()
+            upper_pt_abstract = upper_pt_geom.constGet()
+            lower_pt_abstract = lower_pt_geom.constGet()
+            upper_pt = QgsPoint(upper_pt_abstract.x(), upper_pt_abstract.y(),
+                                upper_pt_abstract.z(), upper_pt_abstract.m())
+            lower_pt = QgsPoint(lower_pt_abstract.x(), lower_pt_abstract.y(),
+                                lower_pt_abstract.z(), lower_pt_abstract.m())
 
             connectors.append((upper_pt, lower_pt))
 
             dx = lower_pt.x() - upper_pt.x()
             dy = lower_pt.y() - upper_pt.y()
             seg_len = (dx * dx + dy * dy) ** 0.5
+            _debug(f'_build_berg_samples: iter={index} dist={dist:.3f} '
+                   f'upper=({upper_pt.x():.3f},{upper_pt.y():.3f}) '
+                   f'lower=({lower_pt.x():.3f},{lower_pt.y():.3f}) '
+                   f'seg_len={seg_len:.3f}')
             if seg_len > eps:
                 ux = dx / seg_len
                 uy = dy / seg_len
@@ -2626,8 +2635,10 @@ class _SlopeDigitizer:
                 ls = QgsLineString()
                 ls.addVertex(QgsPoint(p1.x(), p1.y(), p1.z(), p1.m()))
                 ls.addVertex(QgsPoint(p2.x(), p2.y(), p1.z(), p1.m()))
+                mls = QgsMultiLineString()
+                mls.addGeometry(ls)
                 feat = QgsFeature(self._berg_line_layer.fields())
-                feat.setGeometry(QgsGeometry.fromPolyline(ls))
+                feat.setGeometry(QgsGeometry(mls))
                 feat.setAttribute(self._berg_slope_idx_line, self._berg_slope_id)
                 feat.setAttribute(self._berg_group_idx_line, self.group_id)
                 line_features.append(feat)
@@ -2641,14 +2652,18 @@ class _SlopeDigitizer:
                     dot_z = upper_pt.z()
                     dot_m = upper_pt.m()
                     dfeat = QgsFeature(self._berg_dot_layer.fields())
-                    dfeat.setGeometry(QgsGeometry.fromPoint(
-                        QgsPoint(dot_x, dot_y, dot_z, dot_m)))
+                    mp = QgsMultiPoint()
+                    mp.addGeometry(QgsPoint(dot_x, dot_y, dot_z, dot_m))
+                    dfeat.setGeometry(QgsGeometry(mp))
                     dfeat.setAttribute(self._berg_slope_idx_dot, self._berg_slope_id)
                     dfeat.setAttribute(self._berg_group_idx_dot, self.group_id)
                     dot_features.append(dfeat)
 
             dist += berg_dist
             index += 1
+        _debug(f'_build_berg_samples: dist={dist:.2f} top_length={top_length:.2f} '
+               f'index={index} line_features={len(line_features)} '
+               f'dot_features={len(dot_features)} connectors={len(connectors)}')
         return line_features, dot_features, connectors
 
     def _create_bergshchirs(self, upper_layer, lower_layer, slope_id):
@@ -2713,12 +2728,16 @@ class _SlopeDigitizer:
         lower_geom = lower_feat.geometry()
         top_length = upper_geom.length()
         bottom_length = lower_geom.length()
+        _debug(f'_create_bergshchirs: upper_geom type={upper_geom.wkbType()}, isNull={upper_geom.isNull()}, length={top_length}')
+        _debug(f'_create_bergshchirs: lower_geom type={lower_geom.wkbType()}, isNull={lower_geom.isNull()}, length={bottom_length}')
+        _debug(f'_create_bergshchirs: berg_dist={berg_dist}, berg_dist_mm={berg_dist_mm}')
         if top_length <= 0 or bottom_length <= 0:
             _debug('_create_bergshchirs: degenerate line length')
             return
 
         line_features, dot_features, connectors = self._build_berg_samples(
             upper_geom, lower_geom, berg_dist, top_length, bottom_length)
+        _debug(f'_create_bergshchirs: built {len(line_features)} line_features, {len(dot_features)} dot_features, {len(connectors)} connectors')
 
         if self._connectors_intersect(connectors):
             # Reverse the lower line order and retry sampling
@@ -2951,7 +2970,10 @@ class _SlopeDigitizer:
             # Variant 1: upper start→end, connector upper_end→lower_end,
             #            lower end→start, connector lower_start→upper start
             ring = upper_pts + list(reversed(lower_pts)) + [upper_pts[0]]
-            polygon = self._polygon_from_points(ring)
+            poly_geom = self._polygon_from_points(ring)
+            mp = QgsMultiPolygon()
+            mp.addGeometry(poly_geom.constGet().clone())
+            polygon = QgsGeometry(mp)
             _debug(f'_build_bounding_polygon: variant1 isGeosValid={polygon.isGeosValid() if polygon else None}')
 
             if polygon is None or not polygon.isGeosValid():
@@ -2959,7 +2981,10 @@ class _SlopeDigitizer:
                 #            lower start→end, connect back to upper start
                 # Include ALL lower points (no [1:] slice that skips first point)
                 ring = upper_pts + lower_pts + [upper_pts[0]]
-                polygon = self._polygon_from_points(ring)
+                poly_geom = self._polygon_from_points(ring)
+                mp = QgsMultiPolygon()
+                mp.addGeometry(poly_geom.constGet().clone())
+                polygon = QgsGeometry(mp)
                 _debug(f'_build_bounding_polygon: variant2 isGeosValid={polygon.isGeosValid() if polygon else None}')
 
             if polygon is None or not polygon.isGeosValid():
