@@ -1,5 +1,5 @@
 <!DOCTYPE qgis PUBLIC 'http://mrcc.com/qgis.dtd' 'SYSTEM'>
-<qgis autoRefreshMode="Disabled" autoRefreshTime="0" hasScaleBasedVisibilityFlag="0" labelsEnabled="1" layerType="Vector" maxScale="0" minScale="100000000" readOnly="0" simplifyAlgorithm="0" simplifyDrawingHints="0" simplifyDrawingTol="1" simplifyLocal="1" simplifyMaxScale="1" styleCategories="AllStyleCategories" symbologyReferenceScale="-1" version="4.2.1-Belém do Pará">
+<qgis autoRefreshMode="Disabled" autoRefreshTime="0" hasScaleBasedVisibilityFlag="0" labelsEnabled="1" layerType="Vector" maxScale="0" minScale="100000000" readOnly="0" simplifyAlgorithm="0" simplifyDrawingHints="1" simplifyDrawingTol="1" simplifyLocal="1" simplifyMaxScale="1" styleCategories="AllStyleCategories" symbologyReferenceScale="-1" version="4.2.1-Belém do Pará">
   <flags>
     <Identifiable>1</Identifiable>
     <Removable>1</Removable>
@@ -12,7 +12,7 @@
       <end></end>
     </fixedRange>
   </temporal>
-  <elevation binding="Centroid" clamping="Terrain" customToleranceEnabled="0" extrusion="0" extrusionEnabled="0" respectLayerSymbol="1" showMarkerSymbolInSurfacePlots="0" symbology="Line" type="IndividualFeatures" zoffset="0" zscale="1">
+  <elevation binding="Centroid" clamping="Absolute" customToleranceEnabled="0" extrusion="0" extrusionEnabled="0" respectLayerSymbol="1" showMarkerSymbolInSurfacePlots="0" symbology="Line" type="IndividualFeatures" zoffset="0" zscale="1">
     <data-defined-properties>
       <Option type="Map">
         <Option name="name" type="QString" value=""/>
@@ -366,7 +366,28 @@
           <dd_properties>
             <Option type="Map">
               <Option name="name" type="QString" value=""/>
-              <Option name="properties"/>
+              <Option name="properties" type="Map">
+                <Option name="LabelRotation" type="Map">
+                  <Option name="active" type="bool" value="true"/>
+                  <Option name="expression" type="QString" value="topo_ua_label_override('rotation', '{ee0ee513-8617-468a-b6b5-4be1b56b51d5}', attribute('fid'), '1____________132ea826_af1d_4acf_a108_f3353ca22bf0')"/>
+                  <Option name="type" type="int" value="3"/>
+                </Option>
+                <Option name="PositionX" type="Map">
+                  <Option name="active" type="bool" value="true"/>
+                  <Option name="expression" type="QString" value="topo_ua_label_override('position_x', '{ee0ee513-8617-468a-b6b5-4be1b56b51d5}', attribute('fid'), '1____________132ea826_af1d_4acf_a108_f3353ca22bf0')"/>
+                  <Option name="type" type="int" value="3"/>
+                </Option>
+                <Option name="PositionY" type="Map">
+                  <Option name="active" type="bool" value="true"/>
+                  <Option name="expression" type="QString" value="topo_ua_label_override('position_y', '{ee0ee513-8617-468a-b6b5-4be1b56b51d5}', attribute('fid'), '1____________132ea826_af1d_4acf_a108_f3353ca22bf0')"/>
+                  <Option name="type" type="int" value="3"/>
+                </Option>
+                <Option name="Size" type="Map">
+                  <Option name="active" type="bool" value="true"/>
+                  <Option name="expression" type="QString" value="topo_ua_label_override('size', '{ee0ee513-8617-468a-b6b5-4be1b56b51d5}', attribute('fid'), '1____________132ea826_af1d_4acf_a108_f3353ca22bf0')"/>
+                  <Option name="type" type="int" value="3"/>
+                </Option>
+              </Option>
               <Option name="type" type="QString" value="collection"/>
             </Option>
           </dd_properties>
@@ -490,7 +511,28 @@
           <dd_properties>
             <Option type="Map">
               <Option name="name" type="QString" value=""/>
-              <Option name="properties"/>
+              <Option name="properties" type="Map">
+                <Option name="LabelRotation" type="Map">
+                  <Option name="active" type="bool" value="true"/>
+                  <Option name="expression" type="QString" value="topo_ua_label_override('rotation', '{9de1fa75-4ace-41ab-9ed2-efc58c37d734}', attribute('fid'), '1____________132ea826_af1d_4acf_a108_f3353ca22bf0')"/>
+                  <Option name="type" type="int" value="3"/>
+                </Option>
+                <Option name="PositionX" type="Map">
+                  <Option name="active" type="bool" value="true"/>
+                  <Option name="expression" type="QString" value="topo_ua_label_override('position_x', '{9de1fa75-4ace-41ab-9ed2-efc58c37d734}', attribute('fid'), '1____________132ea826_af1d_4acf_a108_f3353ca22bf0')"/>
+                  <Option name="type" type="int" value="3"/>
+                </Option>
+                <Option name="PositionY" type="Map">
+                  <Option name="active" type="bool" value="true"/>
+                  <Option name="expression" type="QString" value="topo_ua_label_override('position_y', '{9de1fa75-4ace-41ab-9ed2-efc58c37d734}', attribute('fid'), '1____________132ea826_af1d_4acf_a108_f3353ca22bf0')"/>
+                  <Option name="type" type="int" value="3"/>
+                </Option>
+                <Option name="Size" type="Map">
+                  <Option name="active" type="bool" value="true"/>
+                  <Option name="expression" type="QString" value="topo_ua_label_override('size', '{9de1fa75-4ace-41ab-9ed2-efc58c37d734}', attribute('fid'), '1____________132ea826_af1d_4acf_a108_f3353ca22bf0')"/>
+                  <Option name="type" type="int" value="3"/>
+                </Option>
+              </Option>
               <Option name="type" type="QString" value="collection"/>
             </Option>
           </dd_properties>

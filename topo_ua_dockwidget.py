@@ -817,7 +817,8 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             _debug('_create_layer_for_group: scale is not fixed')
 
         # Перевірити наявність шаблону у бібліотеці
-        qml_path = self._layer_manager._find_qml(page_number, group_id, scale)
+        qml_path = self._layer_manager._find_qml(
+            page_number, layer_name, scale)
         template_exists = (
             qml_path is not None
             and qml_path.with_suffix('.json').is_file())
@@ -830,7 +831,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
                 return None
             layer = self._layer_manager.create_for_group(
                 section_number, page_number, group_id,
-                layer_name=chosen_name.strip())
+                layer_name=chosen_name.strip(), template_key=layer_name)
             if layer is None:
                 self._offer_developer_mode(normative_id)
             else:
@@ -1184,12 +1185,13 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         template = self._layer_manager._create_template_from_layer(
             project, page_number, group_id, scale, normative_id,
             source_layer=source_layer, new_name=new_name,
-            geometry=geometry)
+            geometry=geometry, template_key=layer_name or new_name)
         if template is None:
             return None
         # Створити таблиці і шар на основі створеного шаблону
         layer = self._layer_manager.create_for_group(
-            section_number, page_number, group_id, geometry=geometry)
+            section_number, page_number, group_id, geometry=geometry,
+            layer_name=new_name, template_key=layer_name or new_name)
         if layer is not None:
             self._select_layer_in_tree(layer)
             self._enter_editing_mode(layer)

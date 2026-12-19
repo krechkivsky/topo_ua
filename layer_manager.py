@@ -39,7 +39,9 @@ def _debug(message):
 
 
 _QML_NAME_RE = re.compile(
-    r'^g(?P<group>[^.]+)\.(?P<scale>\d+)\.(?P<name>.+)\.qml$')
+    r'^(?P<scale>\d+)\.(?P<name>.+)\.qml$')
+_LEGACY_QML_NAME_RE = re.compile(
+    r'^g[^.]+\.(?P<scale>\d+)\.(?P<name>.+)\.qml$')
 _VALID_SCALES = ('500', '1000', '2000', '5000')
 
 
@@ -295,7 +297,7 @@ class TopoUaLayerManager:
 
     def create_for_group(
             self, section_number, page_number, group_id, geometry=None,
-            layer_name=None):
+            layer_name=None, template_key=None):
         _debug(f'create_for_group: section={section_number} page={page_number} group={group_id}')
         project = QgsProject.instance()
         if not project.fileName():
@@ -312,7 +314,8 @@ class TopoUaLayerManager:
         normative_id = (
             f'{section_number:02d}.{int(page_code):02d}.{group_id}')
         _debug(f'create_for_group: normative_id={normative_id} scale={scale}')
-        qml_path = self._find_qml(page_directory, group_id, scale)
+        template_key = (template_key or layer_name or '').strip()
+        qml_path = self._find_qml(page_directory, template_key, scale)
         spec_path = qml_path.with_suffix('.json') if qml_path else None
         if qml_path is None or not spec_path.is_file():
             if not is_developer_mode():
@@ -324,7 +327,8 @@ class TopoUaLayerManager:
                 return None
             template = self._create_template_from_layer(
                 project, page_directory, group_id, scale, normative_id,
-                geometry=geometry)
+                geometry=geometry, new_name=layer_name,
+                template_key=template_key)
             if template is None:
                 return None
             qml_path, spec_path = template
@@ -409,7 +413,8 @@ class TopoUaLayerManager:
 
     def _create_template_from_layer(
             self, project, page_number, group_id, scale, normative_id,
-            source_layer=None, new_name=None, geometry=None):
+            source_layer=None, new_name=None, geometry=None,
+            template_key=None):
         if source_layer is None:
             if geometry is None:
                 self._error(
@@ -437,10 +442,15 @@ class TopoUaLayerManager:
             if not accepted or not new_name:
                 return None
 
+        template_key = (template_key or new_name).strip()
+        if (not template_key or Path(template_key).name != template_key
+                or '/' in template_key or '\\' in template_key):
+            self._error('Назва шаблону містить неприпустимі символи.')
+            return None
         directory = self.resource_root / 'QML' / page_number
         scale_variant = scale if scale else '500'
         qml_path = directory / (
-            f'{group_id}.{scale_variant}.{new_name}.qml')
+            f'{scale_variant}.{template_key}.qml')
         spec_path = qml_path.with_suffix('.json')
         qml_existed = qml_path.exists()
         spec_existed = spec_path.exists()
@@ -484,8 +494,8 @@ class TopoUaLayerManager:
                 pass
             raise
 
-    def _find_qml(self, page_number, group_id, scale):
-        _debug(f'_find_qml: page={page_number} group={group_id} scale={scale}')
+    def _find_qml(self, page_number, template_key, scale):
+        _debug(f'_find_qml: page={page_number} key={template_key} scale={scale}')
         directory = self.resource_root / 'QML' / page_number
         if not directory.is_dir():
             _debug(f'_find_qml: directory not found, creating: {directory}')
@@ -497,20 +507,16 @@ class TopoUaLayerManager:
         if scale is None:
             _debug('_find_qml: scale is None, cannot determine template path')
             return None
-        # Look for exact scale match: g<group>.<scale>.<name>.qml
-        candidates = []
-        for path in directory.glob(f'{group_id}.{scale}.*.qml'):
-            match = _QML_NAME_RE.match(path.name)
-            if match and match.group('group') == group_id[1:]:
-                candidates.append(path)
-        if len(candidates) == 1:
-            qml_path = candidates[0]
+        if (not template_key or Path(template_key).name != template_key
+                or '/' in template_key or '\\' in template_key):
+            _debug('_find_qml: invalid or empty template key')
+            return None
+        qml_path = directory / f'{scale}.{template_key}.qml'
+        match = _QML_NAME_RE.match(qml_path.name)
+        if match and match.group('scale') == str(scale) and qml_path.is_file():
             _debug(f'_find_qml: found template: {qml_path}')
             return qml_path
-        if len(candidates) > 1:
-            _debug(f'_find_qml: multiple templates found for scale={scale}')
-            return None
-        _debug(f'_find_qml: no template found for scale={scale}')
+        _debug(f'_find_qml: no template found: {qml_path}')
         return None
 
     @staticmethod
@@ -739,6 +745,7 @@ class TopoUaLayerManager:
     def _connect_layer(self, layer):
         if not self._is_active or layer is None:
             return
+        self._canonicalize_resource_qml(layer)
         layer_id = layer.id()
         if layer_id in self._connected_layers:
             return
@@ -767,6 +774,24 @@ class TopoUaLayerManager:
             if signal is not None:
                 signal.connect(
                     lambda *args, lid=layer_id: self._on_after_commit(lid))
+
+    def _canonicalize_resource_qml(self, layer):
+        """Point project layers at the group-free template path when present."""
+        value = layer.customProperty('topo_ua/resource_qml')
+        if not value:
+            return
+        old_path = Path(str(value))
+        match = _LEGACY_QML_NAME_RE.match(old_path.name)
+        if not match:
+            return
+        try:
+            old_path.relative_to(self.resource_root / 'QML')
+        except ValueError:
+            return
+        new_path = old_path.with_name(
+            f"{match.group('scale')}.{match.group('name')}.qml")
+        if new_path.is_file():
+            layer.setCustomProperty('topo_ua/resource_qml', str(new_path))
 
     def _on_layer_changed(self, layer_id):
         if not self._is_active:
@@ -1091,11 +1116,13 @@ class TopoUaLayerManager:
                     f'Не знайдено метадані шару {normative_id}.')
             connection.execute(
                 'UPDATE topo_ua_layers SET table_name = ?, '
-                'scale_variant = ?, qml_name = ? '
+                'scale_variant = ?, qml_name = ?, spec_name = ? '
                 'WHERE normative_id = ?',
                 (layer.name(), int(layer.customProperty(
                     'topo_ua/scale_variant') or row[0]),
-                 qml_path.name if qml_path else row[2], normative_id))
+                 qml_path.name if qml_path else row[2],
+                 qml_path.with_suffix('.json').name if qml_path else row[3],
+                 normative_id))
             connection.commit()
 
     def _upsert_resource(self, layer, gpkg_path, qml_path):
