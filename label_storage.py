@@ -153,7 +153,7 @@ class LabelStorage:
                 'таблиці підписів.')
         source.dataProvider().addAttributes(fields)
         source.updateFields()
-        source.setExtent(QgsProject.instance().extent())
+        source.setExtent(self.main_layer.extent())
 
         options = QgsVectorFileWriter.SaveVectorOptions()
         options.driverName = 'GPKG'

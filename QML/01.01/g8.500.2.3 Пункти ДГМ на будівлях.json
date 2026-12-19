@@ -1,6 +1,6 @@
 {
   "name": "2.3 Пункти ДГМ на будівлях",
-  "geometry": "Point",
+  "geometry": "MultiPointZM",
   "fields": [
     {
       "name": "Назва",
