@@ -798,7 +798,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         if existing is None:
             existing = self._find_layer_by_normative_id(normative_id)
         if existing is not None:
-            self._select_layer_in_tree(existing)
+            self._enter_editing_mode(existing)
             return existing
 
         project = QgsProject.instance()
