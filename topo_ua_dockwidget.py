@@ -1685,6 +1685,7 @@ anywhere in QGIS and return global screen position."""
             self._set_active_button(key)
             return
         self._active_key = key
+        self._set_active_button(key)
         plugin_settings().setValue('last_active_section', key)
         self.stack.setCurrentWidget(self._pages[key])
         if key == 'settings':
