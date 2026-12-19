@@ -23,14 +23,14 @@
      inkscape:pagecheckerboard="0"
      inkscape:deskcolor="#d1d1d1"
      inkscape:document-units="mm"
-     inkscape:zoom="3.697552"
-     inkscape:cx="112.23642"
-     inkscape:cy="100.47188"
-     inkscape:window-width="1280"
-     inkscape:window-height="747"
-     inkscape:window-x="-8"
-     inkscape:window-y="-8"
-     inkscape:window-maximized="1"
+     inkscape:zoom="1.848776"
+     inkscape:cx="202.02556"
+     inkscape:cy="366.72912"
+     inkscape:window-width="1171"
+     inkscape:window-height="1018"
+     inkscape:window-x="104"
+     inkscape:window-y="0"
+     inkscape:window-maximized="0"
      inkscape:current-layer="layer1"
      showgrid="false" />
   <defs
@@ -2772,10 +2772,15 @@
          d="m 84.928653,112.32071 c 0,0.36835 -0.282504,0.66622 -0.630521,0.66622 -0.348017,0 -0.629928,-0.29787 -0.629928,-0.66622 0,-0.36772 0.281911,-0.66559 0.629928,-0.66559 0.348017,0 0.630521,0.29787 0.630521,0.66559 z"
          style="fill:none;stroke:#231f20;stroke-width:0.129503;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
     </g>
-    <path
-       id="path1535"
-       d="m 83.186494,110.17577 v 1.7412 m 2.097587,-1.70643 v 1.7412 m -1.625363,1.40949 v 1.77534 m 1.260449,-1.77534 v 1.77534"
-       style="fill:none;stroke:#231f20;stroke-width:0.198673;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:0.0172773, 0.863741;stroke-dashoffset:0;stroke-opacity:1" />
+    <g
+       id="g28">
+      <desc
+         id="desc28">5.1 Точки зйомочних мереж тривалі</desc>
+      <path
+         id="path1535"
+         d="m 83.186494,110.17577 v 1.7412 m 2.097587,-1.70643 v 1.7412 m -1.625363,1.40949 v 1.77534 m 1.260449,-1.77534 v 1.77534"
+         style="fill:none;stroke:#231f20;stroke-width:0.198673;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:0.0172773, 0.863741;stroke-dashoffset:0;stroke-opacity:1" />
+    </g>
     <path
        id="path1536"
        d="m 83.661682,115.71102 -0.01037,0.002 c -0.0329,0.0454 -0.101974,0.0683 -0.20721,0.0683 v -0.0883 c 0.0169,0 0.03409,-0.002 0.05128,-0.006 0.01008,-0.002 0.01927,-0.005 0.02727,-0.008 0.008,-0.003 0.0169,-0.006 0.02727,-0.0103 0.01008,-0.004 0.01957,-0.009 0.02846,-0.0132 0.0086,-0.004 0.0169,-0.009 0.0246,-0.0144 0.01423,-0.009 0.02816,-0.0207 0.0418,-0.0335 0.0252,-0.026 0.03794,-0.0526 0.03794,-0.0799 v -0.0457 h 0.07618 v 1.33871 h -0.09723 v -1.11037"
