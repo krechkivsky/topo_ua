@@ -357,6 +357,9 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._svg_page_layout = None
         self._svg_graphics_view = None
         self._svg_navigator = None
+        self._svg_tooltip_label = None
+        self._svg_tooltip_timer = None
+        self._last_tooltip_text = None
         self._layer_manager = layer_manager or TopoUaLayerManager(
             iface, Path(__file__).parent)
         self._explanations = explanations if explanations is not None else {}
@@ -728,6 +731,8 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
                 scene.addItem(state['debug_hotspot'])
         state['graphics_view'] = _SvgGraphicsView(
             scene, state['container'])
+        state['graphics_view'].viewport().setToolTipDuration(10000)
+        
         state['graphics_view'].cursor_callback = self._update_svg_diagnostics
         state['graphics_view'].tooltip_callback = self._update_svg_tooltip
         state['graphics_view'].group_click_callback = (
@@ -1669,16 +1674,54 @@ anywhere in QGIS and return global screen position."""
             self._update_window_title()
 
     def _update_svg_tooltip(self, text, scene_pos=None):
-        if text:
+        if text == self._last_tooltip_text:
+            return
+        self._last_tooltip_text = text
+
+        if self._svg_tooltip_timer is not None:
+            self._svg_tooltip_timer.stop()
+            self._svg_tooltip_timer = None
+
+        if not text:
+            if self._svg_tooltip_label is not None:
+                self._svg_tooltip_label.hide()
+            return
+
+        if self._svg_tooltip_label is None:
+            self._svg_tooltip_label = QtWidgets.QLabel()
+            self._svg_tooltip_label.setWindowFlags(
+                QtCore.Qt.WindowType.FramelessWindowHint
+                | QtCore.Qt.WindowType.Tool
+                | QtCore.Qt.WindowType.WindowStaysOnTopHint
+            )
+            self._svg_tooltip_label.setStyleSheet(
+                'background-color: #ffffe0; border: 1px solid #888; padding: 4px;'
+            )
+
+        self._svg_tooltip_label.setText(text)
+        self._svg_tooltip_label.adjustSize()
+
+        if scene_pos is not None and self._svg_graphics_view is not None:
             view = self._svg_graphics_view
-            if view is None:
-                return
             viewport_point = view.mapFromScene(scene_pos)
             global_point = view.viewport().mapToGlobal(
                 QtCore.QPoint(int(viewport_point.x()), int(viewport_point.y())))
-            QtWidgets.QToolTip.showText(global_point, text, view.viewport())
-        else:
-            QtWidgets.QToolTip.hideText()
+            self._svg_tooltip_label.move(
+                global_point.x() + 10, global_point.y() + 10)
+
+        self._svg_tooltip_label.show()
+
+        self._svg_tooltip_timer = QtCore.QTimer(self)
+        self._svg_tooltip_timer.setSingleShot(True)
+        self._svg_tooltip_timer.timeout.connect(
+            self._hide_svg_tooltip)
+        self._svg_tooltip_timer.start(10000)
+
+    def _hide_svg_tooltip(self):
+        if self._svg_tooltip_label is not None:
+            self._svg_tooltip_label.hide()
+        self._svg_tooltip_timer = None
+        self._last_tooltip_text = None
 
     def _width_for_svg(self):
         content_height = max(self.stack.height(), self.widget().height())

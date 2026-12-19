@@ -1,5 +1,5 @@
 {
-  "name": "1 Пункти ДГМ",
+  "name": "2.2 Пункти ДГМ на скелях",
   "geometry": "MultiPointZM",
   "fields": [
     {
@@ -12,6 +12,10 @@
     },
     {
       "name": "Позначка землі",
+      "type": "string"
+    },
+    {
+      "name": "Висота скелі",
       "type": "string"
     }
   ]
