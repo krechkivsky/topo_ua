@@ -1873,7 +1873,6 @@ anywhere in QGIS and return global screen position."""
 
             description = ''
             title = ''
-            tooltip_text = group.attribute('data-tooltip')
             child = group.firstChildElement()
             while not child.isNull():
                 if child.tagName() == 'desc':
@@ -1882,7 +1881,7 @@ anywhere in QGIS and return global screen position."""
                     title = child.text().strip()
                 child = child.nextSiblingElement()
             records.append(TopoUaDockWidget._classify_svg_group(
-                description, title, tooltip_text, group_id, group_bounds,
+                description, title, description, group_id, group_bounds,
                 underlines))
         return records
 
