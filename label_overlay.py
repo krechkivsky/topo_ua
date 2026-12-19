@@ -223,6 +223,9 @@ class LabelOverlayController(QObject):
         self._viewport_filter_installed = False
         self._canvas_filter_installed = False
         self._mouse_tracking_was_enabled = False
+        self._sync_timer = QTimer(self)
+        self._sync_timer.setSingleShot(True)
+        self._sync_timer.timeout.connect(self._request_sync_render)
 
         self._preview_timer = QTimer(self)
         self._preview_timer.setSingleShot(True)
@@ -249,14 +252,27 @@ class LabelOverlayController(QObject):
                 viewport.installEventFilter(self)
                 self._viewport_filter_installed = True
 
-            self._canvas.selectionChanged.connect(self.sync_selection_frames)
+            self._canvas.selectionChanged.connect(self._schedule_sync_render)
             self._canvas.mapCanvasRefreshed.connect(self.sync_selection_frames)
 
         project = QgsProject.instance()
         project.layersWillBeRemoved.connect(self._on_layers_removed)
         project.cleared.connect(self.clear_frames)
+        project.layerWasAdded.connect(self._schedule_sync_render)
+        project.readProject.connect(self._schedule_sync_render)
 
-        self.sync_selection_frames()
+        self._schedule_sync_render()
+
+    def _schedule_sync_render(self, *args):
+        """Coalesce startup, selection, and layer changes into one render."""
+        if self._canvas is None or self._sync_timer.isActive():
+            return
+        self._sync_timer.start(0)
+
+    def _request_sync_render(self):
+        """Request one render; mapCanvasRefreshed performs the synchronization."""
+        if self._canvas is not None:
+            self._canvas.refresh()
 
     def eventFilter(self, obj, event):
         if self._canvas is None:
@@ -280,6 +296,16 @@ class LabelOverlayController(QObject):
         )
         if obj is not viewport:
             return False
+
+        if (
+            etype == QEvent.Type.MouseButtonDblClick
+            and event.button() == Qt.MouseButton.LeftButton
+            and event.modifiers() == Qt.KeyboardModifier.NoModifier
+            and not self._is_edit_map_tool_active()
+        ):
+            if self._initialize_label_at_viewport_pos(event.position()):
+                event.accept()
+                return True
 
         if self._drag_state is not None:
             if etype == QEvent.Type.MouseMove:
@@ -341,6 +367,22 @@ class LabelOverlayController(QObject):
                 event.accept()
                 return True
 
+        return False
+
+    def _initialize_label_at_viewport_pos(self, viewport_pos):
+        if self._canvas is None or self._plugin is None:
+            return False
+        results = self._canvas.labelingResults(False)
+        if results is None:
+            return False
+        map_point = self._viewport_to_map(viewport_pos)
+        for position in results.labelsAtPosition(map_point):
+            if position.isUnplaced:
+                continue
+            initialize = getattr(
+                self._plugin, '_initialize_individual_label', None)
+            if initialize is not None and initialize(position):
+                return True
         return False
 
     @staticmethod
@@ -1409,6 +1451,7 @@ class LabelOverlayController(QObject):
             self._remove_item(key)
 
     def cleanup(self):
+        self._sync_timer.stop()
         self._preview_timer.stop()
         self._commit_pending_wheel()
         self.clear_frames()
@@ -1439,7 +1482,7 @@ class LabelOverlayController(QObject):
 
             try:
                 self._canvas.selectionChanged.disconnect(
-                    self.sync_selection_frames
+                    self._schedule_sync_render
                 )
             except (TypeError, RuntimeError):
                 pass
@@ -1452,6 +1495,14 @@ class LabelOverlayController(QObject):
             self._canvas = None
 
         project = QgsProject.instance()
+        try:
+            project.layerWasAdded.disconnect(self._schedule_sync_render)
+        except (TypeError, RuntimeError):
+            pass
+        try:
+            project.readProject.disconnect(self._schedule_sync_render)
+        except (TypeError, RuntimeError):
+            pass
         try:
             project.layersWillBeRemoved.disconnect(self._on_layers_removed)
         except (TypeError, RuntimeError):

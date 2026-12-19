@@ -1,6 +1,6 @@
 {
   "name": "4.1 Пункти мереж згущення на курганах",
-  "geometry": "Point",
+  "geometry": "MultiPointZM",
   "fields": [
     {
       "name": "Номер пункту",

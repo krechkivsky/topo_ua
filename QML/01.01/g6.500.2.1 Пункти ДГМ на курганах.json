@@ -1,6 +1,6 @@
 {
   "name": "2.1 Пункти ДГМ на курганах",
-  "geometry": "Point",
+  "geometry": "MultiPointZM",
   "fields": [
     {
       "name": "Назва пункту",

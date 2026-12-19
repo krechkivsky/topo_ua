@@ -215,10 +215,18 @@ class LabelOverrideManager:
     def _load_records(storage):
         if not storage.table_exists():
             return {}
-        return {
-            (int(record['feature_id']), str(record['label_id'])): record
-            for record in storage.list_records()
-        }
+        records = {}
+        for record in storage.list_records():
+            feature_id = str(record.get('feature_id') or '').strip()
+            label_id = str(record.get('label_id') or '').strip()
+            if not feature_id or not label_id:
+                continue
+            try:
+                feature_id = int(feature_id)
+            except (TypeError, ValueError):
+                continue
+            records[(feature_id, label_id)] = record
+        return records
 
     def _apply_to_rules(self, rule, layer_id, feature_field):
         settings = rule.settings()

@@ -1,6 +1,7 @@
 from pathlib import Path
 from statistics import median
 from uuid import uuid4
+from dataclasses import dataclass, field
 from qgis.PyQt.QtXml import QDomDocument
 
 from qgis.core import (
@@ -56,6 +57,17 @@ for _group_id, _config in _SLOPE_CONFIG.items():
     _SLOPE_LAYER_TO_GROUP[_config['lower_name']] = _group_id
 
 DEBUG = True
+
+
+@dataclass
+class _SvgGroupRecord:
+    group_id: str
+    bounds: object
+    underlines: list = field(default_factory=list)
+    type: str = 'unknown'
+    layer_name: str = ''
+    explanation_numbers: tuple = ()
+    tooltip_text: str = ''
 
 # Бергштрихи: відстань між ними на папері (мм), 1..3, зберігається в QSettings
 BERG_DIST_KEY = 'berg_dist'
@@ -196,7 +208,6 @@ class _SvgGraphicsView(QtWidgets.QGraphicsView):
         self.viewport().setMouseTracking(True)
         self.cursor_callback = None
         self.group_click_callback = None
-        self.group_context_callback = None
         self.tooltip_callback = None
         self.group_records = []
 
@@ -223,10 +234,10 @@ class _SvgGraphicsView(QtWidgets.QGraphicsView):
         group = self._group_record_at_scene_pos(scene_pos)
         cursor_shape = (
             QtCore.Qt.CursorShape.PointingHandCursor
-            if group
+            if group and group.type in ('symbol', 'text')
             else QtCore.Qt.CursorShape.ArrowCursor)
         self.viewport().setCursor(cursor_shape)
-        tooltip_text = group[4] if group else None
+        tooltip_text = group.tooltip_text if group else None
         if self.cursor_callback:
             self.cursor_callback(scene_pos)
         if self.tooltip_callback:
@@ -238,30 +249,24 @@ class _SvgGraphicsView(QtWidgets.QGraphicsView):
                 and self.group_click_callback):
             scene_pos = self.mapToScene(event.position().toPoint())
             group = self._group_record_at_scene_pos(scene_pos)
-            if group and not group[3].startswith('0,'):
-                self.group_click_callback(group[0])
-        elif (event.button() == QtCore.Qt.MouseButton.RightButton
-              and self.group_context_callback):
-            scene_pos = self.mapToScene(event.position().toPoint())
-            group = self._group_record_at_scene_pos(scene_pos)
             if group:
-                self.group_context_callback(group[0], group[3])
+                self.group_click_callback(group)
 
     def _group_at_scene_pos(self, scene_pos):
         group = self._group_record_at_scene_pos(scene_pos)
-        return group[0] if group else None
+        return group.group_id if group else None
 
     def _group_record_at_scene_pos(self, scene_pos):
         active_groups = [
             group
             for group in self.group_records
-            if group[1].contains(scene_pos)
+            if group.bounds.contains(scene_pos)
         ]
         if not active_groups:
             return None
         return min(
             active_groups,
-            key=lambda record: record[1].width() * record[1].height())
+            key=lambda record: record.bounds.width() * record.bounds.height())
 
     def leaveEvent(self, event):
         if self.cursor_callback:
@@ -736,10 +741,8 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         state['graphics_view'].cursor_callback = self._update_svg_diagnostics
         state['graphics_view'].tooltip_callback = self._update_svg_tooltip
         state['graphics_view'].group_click_callback = (
-            lambda group_id, key=section_key:
-            self._create_layer_for_group(key, group_id))
-        state['graphics_view'].group_context_callback = (
-            self._show_group_explanations)
+            lambda group_record, key=section_key:
+            self._handle_svg_group_click(key, group_record))
         state['graphics_view'].group_records = state['group_records']
         state['layout'].addWidget(state['graphics_view'], 0, 0)
         state['navigator'].raise_()
@@ -761,7 +764,17 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         self._svg_debug_hotspot = state['debug_hotspot']
         self._svg_recognition_debug = state['recognition_debug']
 
-    def _create_layer_for_group(self, section_key, group_id):
+    def _handle_svg_group_click(self, section_key, group_record):
+        if group_record.type == 'symbol':
+            return self._create_layer_for_group(section_key, group_record)
+        if group_record.type == 'text':
+            return self._show_group_explanations(
+                group_record.explanation_numbers)
+        return None
+
+    def _create_layer_for_group(self, section_key, group_record):
+        group_id = group_record.group_id
+        layer_name = group_record.layer_name
         _debug(f'_create_layer_for_group: section={section_key} group={group_id}')
         section_number = next(
             index for index, (key, _, _) in enumerate(SECTIONS, 1)
@@ -781,6 +794,13 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             _debug(f'_create_layer_for_group: ENTERING SLOPE DIGITIZING group={group_id}')
             return self._start_slope_digitizing(group_id)
 
+        existing = self._find_layer_by_name(layer_name)
+        if existing is None:
+            existing = self._find_layer_by_normative_id(normative_id)
+        if existing is not None:
+            self._select_layer_in_tree(existing)
+            return existing
+
         project = QgsProject.instance()
         if not project.fileName():
             _debug('_create_layer_for_group: project not saved')
@@ -788,14 +808,6 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
                 self, 'topo_ua',
                 'Збережіть проєкт QGIS перед створенням шару.')
             return None
-
-        # Якщо шар вже є в проєкті — виділити його у дереві шарів
-        existing = self._find_layer_by_normative_id(normative_id)
-        if existing is not None:
-            _debug(f'_create_layer_for_group: existing layer found id={existing.id()}')
-            self._select_layer_in_tree(existing)
-            self._enter_editing_mode(existing)
-            return existing
 
         # Отримати зафіксований масштаб для пошуку шаблону (без запиту користувачу)
         scale = self._layer_manager._working_scale(project, force_prompt=False)
@@ -812,9 +824,13 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         _debug(f'_create_layer_for_group: qml_path={qml_path} template_exists={template_exists}')
 
         if template_exists:
-            # Шаблон знайдено — створити шар
+            chosen_name, accepted = QInputDialog.getText(
+                self, 'Створення шару', 'Назва шару:', text=layer_name)
+            if not accepted or not chosen_name.strip():
+                return None
             layer = self._layer_manager.create_for_group(
-                section_number, page_number, group_id)
+                section_number, page_number, group_id,
+                layer_name=chosen_name.strip())
             if layer is None:
                 self._offer_developer_mode(normative_id)
             else:
@@ -824,12 +840,9 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
 
         # Шаблону немає у бібліотеці
         if is_developer_mode():
-            tooltip_text = next(
-                (t for g, _, _, _, t in self._svg_group_records if g == group_id),
-                '')
             return self._dev_create_layer(
                 section_number, page_number, group_id, normative_id,
-                tooltip_text)
+                layer_name)
 
         self._offer_developer_mode(normative_id)
         return None
@@ -998,9 +1011,18 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             self._slope_digitizer = None
         return None
 
-    def _find_layer_by_normative_id(self, normative_id):
-        project = QgsProject.instance()
-        for layer in project.mapLayers().values():
+    @staticmethod
+    def _find_layer_by_name(layer_name):
+        if not layer_name:
+            return None
+        for layer in QgsProject.instance().mapLayers().values():
+            if layer.name() == layer_name:
+                return layer
+        return None
+
+    @staticmethod
+    def _find_layer_by_normative_id(normative_id):
+        for layer in QgsProject.instance().mapLayers().values():
             if layer.customProperty('topo_ua/normative_id') == normative_id:
                 return layer
         return None
@@ -1033,7 +1055,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
 
     def _dev_create_layer(
             self, section_number, page_number, group_id, normative_id,
-            tooltip_text=''):
+            layer_name=''):
         project = QgsProject.instance()
         # 1. Встановити і зафіксувати робочий масштаб (без запиту користувачу)
         scale = self._layer_manager._working_scale(project, force_prompt=False)
@@ -1150,7 +1172,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
                             pass
 
         # 4. Назва нового шару
-        default_name = tooltip_text or (
+        default_name = layer_name or (
             source_layer.name() if source_layer else 'Новий шар')
         new_name, accepted = QInputDialog.getText(
             None, 'Назва нового шару', 'Введіть назву нового шару:',
@@ -1253,22 +1275,14 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             _debug('Режим розробника бібліотеки увімкнено. '
                    'Знову клацніть на знак, щоб створити шар.')
 
-    def _show_group_explanations(self, _group_id, description):
-        normative_part, _tooltip_text = self._split_description(description)
-        if normative_part.startswith('0,'):
-            normative_part = normative_part[2:]
-        keys, invalid_parts = self._parse_explanation_keys(normative_part)
+    def _show_group_explanations(self, keys):
+        keys = tuple(keys)
         fragments = [
             f'{key}. {self._explanations[key]}'
             for key in keys if key in self._explanations
         ]
         lines = [COMMON_TITLE, '']
-        # if invalid_parts:
-        #     lines.extend((
-        #         'Некоректні частини Description: '
-        #         + ', '.join(invalid_parts),
-        #         ''))
-        if not normative_part.strip():
+        if not keys:
             lines.append('Для цієї підгрупи окремі нормативні пояснення не задані.')
             lines.append('Спільні для всіх підгруп нормативні пояснення у головній групі.')
         elif not fragments:
@@ -1579,18 +1593,6 @@ anywhere in QGIS and return global screen position."""
         self._layer_manager.save_layer_as_library_template(layer)
 
     @staticmethod
-    def _split_description(description):
-        """Розділяє Description на першому символі '|'.
-
-        Повертає (normative_part, tooltip_text). Якщо '|' відсутній,
-        tooltip_text — порожній рядок, а normative_part — увесь Description.
-        """
-        if '|' in description:
-            index = description.index('|')
-            return description[:index], description[index + 1:]
-        return description, ''
-
-    @staticmethod
     def _parse_explanation_keys(description):
         keys = []
         invalid_parts = []
@@ -1615,6 +1617,25 @@ anywhere in QGIS and return global screen position."""
             else:
                 invalid_parts.append(token)
         return keys, invalid_parts
+
+    @staticmethod
+    def _classify_svg_group(description, title, tooltip_text, group_id, bounds,
+                            underlines):
+        layer_name = description.strip()
+        explanation_text = title.strip()
+        if layer_name:
+            return _SvgGroupRecord(
+                group_id, bounds, underlines, 'symbol', layer_name, (),
+                tooltip_text.strip())
+        if explanation_text:
+            numbers, _invalid = TopoUaDockWidget._parse_explanation_keys(
+                explanation_text)
+            return _SvgGroupRecord(
+                group_id, bounds, underlines, 'text', '', tuple(numbers),
+                tooltip_text.strip())
+        return _SvgGroupRecord(
+            group_id, bounds, underlines, 'unknown', '', (),
+            tooltip_text.strip())
 
     @property
     def is_collapsed(self):
@@ -1784,20 +1805,20 @@ anywhere in QGIS and return global screen position."""
             scene_pos = QtCore.QPointF(-1e9, -1e9)
 
         active_groups = [
-            (group_id, bounds, underlines)
-            for group_id, bounds, underlines, _, _ in self._svg_group_records
-            if bounds.contains(scene_pos)
+            record for record in self._svg_group_records
+            if record.bounds.contains(scene_pos)
         ]
         active_group_id = None
         if active_groups:
-            active_group_id, _, _ = min(
+            active_group_id = min(
                 active_groups,
-                key=lambda record: record[1].width() * record[1].height())
+                key=lambda record: (
+                    record.bounds.width() * record.bounds.height())).group_id
         if active_group_id != self._active_group_id:
             self._active_group_id = active_group_id
-            for group_id, _, underlines, _, _ in self._svg_group_records:
-                for underline in underlines:
-                    underline.setVisible(group_id == active_group_id)
+            for record in self._svg_group_records:
+                for underline in record.underlines:
+                    underline.setVisible(record.group_id == active_group_id)
             self._update_window_title()
 
     @staticmethod
@@ -1848,14 +1869,18 @@ anywhere in QGIS and return global screen position."""
                 add_underline(row['left'], row['right'], underline_y)
 
             description = ''
+            title = ''
+            tooltip_text = group.attribute('data-tooltip')
             child = group.firstChildElement()
             while not child.isNull():
                 if child.tagName() == 'desc':
                     description = child.text().strip()
-                    break
+                elif child.tagName() == 'title':
+                    title = child.text().strip()
                 child = child.nextSiblingElement()
-            normative_part, tooltip_text = TopoUaDockWidget._split_description(description)
-            records.append((group_id, group_bounds, underlines, normative_part, tooltip_text))
+            records.append(TopoUaDockWidget._classify_svg_group(
+                description, title, tooltip_text, group_id, group_bounds,
+                underlines))
         return records
 
     @staticmethod

@@ -652,8 +652,8 @@
         <Option type="QString" value="COALESCE( &quot;n&quot;, '&lt;NULL>' )"/>
       </Option>
       <Option name="embeddedWidgets/count" type="int" value="0"/>
-      <Option name="variableNames" type="invalid"/>
-      <Option name="variableValues" type="invalid"/>
+      <Option name="variableNames"/>
+      <Option name="variableValues"/>
     </Option>
   </customproperties>
   <blendMode>0</blendMode>
@@ -707,51 +707,36 @@
         </config>
       </editWidget>
     </field>
-    <field configurationFlags="0" name="Висота скелі">
-      <editWidget type="TextEdit">
-        <config>
-          <Option type="Map">
-            <Option name="IsMultiline" type="bool" value="false"/>
-            <Option name="UseHtml" type="bool" value="false"/>
-          </Option>
-        </config>
-      </editWidget>
-    </field>
   </fieldConfiguration>
   <aliases>
     <alias field="fid" index="0" name=""/>
     <alias field="Назва пункту" index="1" name=""/>
     <alias field="Позначка центру" index="2" name=""/>
     <alias field="Позначка землі" index="3" name=""/>
-    <alias field="Висота скелі" index="4" name=""/>
   </aliases>
   <splitPolicies>
     <policy field="fid" policy="DefaultValue"/>
     <policy field="Назва пункту" policy="DefaultValue"/>
     <policy field="Позначка центру" policy="DefaultValue"/>
     <policy field="Позначка землі" policy="DefaultValue"/>
-    <policy field="Висота скелі" policy="DefaultValue"/>
   </splitPolicies>
   <defaults>
     <default applyOnUpdate="0" expression="" field="fid"/>
     <default applyOnUpdate="0" expression="" field="Назва пункту"/>
     <default applyOnUpdate="0" expression="" field="Позначка центру"/>
     <default applyOnUpdate="0" expression="" field="Позначка землі"/>
-    <default applyOnUpdate="0" expression="" field="Висота скелі"/>
   </defaults>
   <constraints>
     <constraint constraints="3" exp_strength="0" field="fid" notnull_strength="1" unique_strength="1"/>
     <constraint constraints="0" exp_strength="0" field="Назва пункту" notnull_strength="0" unique_strength="0"/>
     <constraint constraints="0" exp_strength="0" field="Позначка центру" notnull_strength="0" unique_strength="0"/>
     <constraint constraints="0" exp_strength="0" field="Позначка землі" notnull_strength="0" unique_strength="0"/>
-    <constraint constraints="0" exp_strength="0" field="Висота скелі" notnull_strength="0" unique_strength="0"/>
   </constraints>
   <constraintExpressions>
     <constraint desc="" exp="" field="fid"/>
     <constraint desc="" exp="" field="Назва пункту"/>
     <constraint desc="" exp="" field="Позначка центру"/>
     <constraint desc="" exp="" field="Позначка землі"/>
-    <constraint desc="" exp="" field="Висота скелі"/>
   </constraintExpressions>
   <expressionfields/>
   <attributeactions>
@@ -846,7 +831,7 @@ def my_form_open(dialog, layer, feature):
     <field name="fid" reuseLastValuePolicy="NotAllowed"/>
     <field name="n" reuseLastValuePolicy="NotAllowed"/>
     <field name="Висота" reuseLastValuePolicy="AllowedDefaultOn"/>
-    <field name="Висота скелі" reuseLastValuePolicy="AllowedDefaultOn"/>
+    <field name="Висота скелі" reuseLastValuePolicy="NotAllowed"/>
     <field name="Знаменник" reuseLastValuePolicy="AllowedDefaultOn"/>
     <field name="Назва пункту" reuseLastValuePolicy="AllowedDefaultOn"/>
     <field name="Позначка землі" reuseLastValuePolicy="AllowedDefaultOn"/>

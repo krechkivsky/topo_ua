@@ -1208,6 +1208,45 @@ class TopoUa:
         self._label_edit_tool.activate()
         return True
 
+    def _initialize_individual_label(self, position):
+        """Create the empty override record for a rendered label on double-click."""
+        layer = QgsProject.instance().mapLayer(position.layerID)
+        if (not isinstance(layer, QgsVectorLayer) or not layer.isValid()
+                or not layer.labelsEnabled()
+                or layer.name() == LabelStorage.TABLE_NAME):
+            return False
+
+        feature = layer.getFeature(position.featureId)
+        if not feature.isValid():
+            return False
+
+        provider_id = str(position.providerID or '').strip()
+        label_id = provider_id or 'simple'
+        try:
+            storage = LabelStorage(layer)
+            storage.ensure_table()
+            feature_pk = storage.feature_id_for_feature(feature)
+            record = storage.get_record(feature_pk, label_id)
+            if record is None:
+                record = storage.create_record(
+                    feature_pk,
+                    label_id,
+                    point=None,
+                    rotation_deg=None,
+                    font_size_mm=None,
+                )
+            self.label_override_manager.record_changed(
+                layer, feature_pk, label_id, record)
+            self._refresh_label_layer(layer)
+            return True
+        except (LabelStorageError, ValueError, TypeError) as error:
+            QMessageBox.warning(
+                self.iface.mainWindow(),
+                'Індивідуальний підпис',
+                str(error),
+            )
+            return False
+
     def stop_label_edit(self):
         """Деактивує інструмент інтерактивного редагування."""
         if not self._label_edit_active:

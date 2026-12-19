@@ -293,7 +293,9 @@ class TopoUaLayerManager:
                 f'{error}',
                 'topo_ua', Qgis.MessageLevel.Warning)
 
-    def create_for_group(self, section_number, page_number, group_id, geometry=None):
+    def create_for_group(
+            self, section_number, page_number, group_id, geometry=None,
+            layer_name=None):
         _debug(f'create_for_group: section={section_number} page={page_number} group={group_id}')
         project = QgsProject.instance()
         if not project.fileName():
@@ -330,24 +332,27 @@ class TopoUaLayerManager:
         specification = self._read_spec(spec_path)
         if specification is None:
             return None
+        if layer_name and layer_name.strip():
+            specification = dict(specification)
+            specification['name'] = layer_name.strip()
 
         gpkg_path = project_path.with_suffix('.gpkg')
         _debug(f'create_for_group: gpkg_path={gpkg_path} exists={gpkg_path.is_file()}')
         existing = self._find_existing(gpkg_path, normative_id, project)
         if existing is not None:
             _debug(f'create_for_group: existing layer found id={existing.id()}')
-            if existing.id() not in project.mapLayers():
-                project.addMapLayer(existing)
             existing.setCustomProperty('topo_ua/normative_id', normative_id)
             existing.setCustomProperty('topo_ua/scale_variant', scale)
             existing.setCustomProperty('topo_ua/resource_qml', str(qml_path))
             existing.setCustomProperty('topo_ua/gpkg_path', str(gpkg_path))
-            self._connect_layer(existing)
             try:
                 storage = LabelStorage(existing)
                 storage.ensure_table()
             except LabelStorageError as error:
                 self._error(f'Не вдалося ініціалізувати таблицю індивідуальних підписів: {error}')
+            if existing.id() not in project.mapLayers():
+                project.addMapLayer(existing)
+            self._connect_layer(existing)
             return existing
 
         layer = self._create_memory_layer(
@@ -383,21 +388,20 @@ class TopoUaLayerManager:
             'topo_ua/resource_qml', str(qml_path))
         stored_layer.setCustomProperty(
             'topo_ua/gpkg_path', str(gpkg_path))
-        project.addMapLayer(stored_layer)
         try:
             self._save_metadata(
                 gpkg_path, project, stored_layer, normative_id, scale,
                 qml_path, specification)
         except sqlite3.Error as error:
             self._error(f'Не вдалося записати метадані GeoPackage: {error}')
-            project.removeMapLayer(stored_layer.id())
             return None
-        self._connect_layer(stored_layer)
         try:
             storage = LabelStorage(stored_layer)
             storage.ensure_table()
         except LabelStorageError as error:
             self._error(f'Не вдалося ініціалізувати таблицю індивідуальних підписів: {error}')
+        project.addMapLayer(stored_layer)
+        self._connect_layer(stored_layer)
         if not self._sync_layer(stored_layer, report_errors=True):
             project.removeMapLayer(stored_layer.id())
             return None

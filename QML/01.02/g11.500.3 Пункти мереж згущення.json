@@ -1,6 +1,6 @@
 {
   "name": "3 Пункти мереж згущення",
-  "geometry": "Point",
+  "geometry": "MultiPointZM",
   "fields": [
     {
       "name": "Номер пункту",
