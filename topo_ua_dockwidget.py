@@ -2709,7 +2709,7 @@ class _SlopeDigitizer:
         return False
 
     def _build_berg_samples(self, upper_geom, lower_geom, berg_dist, top_length,
-                            bottom_length):
+                            bottom_length, lower_endpoint_fn=None):
         """Build bergshchir samples from upper/lower geometries.
 
         Returns (line_features, dot_features, connectors) where connectors is a
@@ -2723,8 +2723,15 @@ class _SlopeDigitizer:
         eps = 1e-6
         while dist <= top_length + eps:
             upper_pt_geom = upper_geom.interpolate(dist)
-            lower_dist = dist * bottom_length / top_length
-            lower_pt_geom = lower_geom.interpolate(lower_dist)
+            if lower_endpoint_fn is None:
+                lower_dist = dist * bottom_length / top_length
+                lower_pt_geom = lower_geom.interpolate(lower_dist)
+            else:
+                lower_pt_geom = lower_endpoint_fn(upper_pt_geom, dist)
+                if lower_pt_geom is None or lower_pt_geom.isEmpty():
+                    dist += berg_dist
+                    index += 1
+                    continue
 
             upper_pt_abstract = upper_pt_geom.constGet()
             lower_pt_abstract = lower_pt_geom.constGet()
@@ -2785,6 +2792,64 @@ class _SlopeDigitizer:
                f'index={index} line_features={len(line_features)} '
                f'dot_features={len(dot_features)} connectors={len(connectors)}')
         return line_features, dot_features, connectors
+
+    @staticmethod
+    def _is_closed_slope_line(geom):
+        points = _SlopeDigitizer._line_geometry_points(geom)
+        return len(points) >= 4 and points[0] == points[-1]
+
+    @staticmethod
+    def _normal_intersection(upper_geom, lower_geom, upper_pt_geom, dist,
+                             top_length):
+        """Return the nearest lower-line hit along the upper-line normal."""
+        span = max(1e-6, min(top_length * 1e-4, max(top_length, 1.0) * 1e-3))
+        before = max(0.0, dist - span)
+        after = min(top_length, dist + span)
+        a = upper_geom.interpolate(before).asPoint()
+        b = upper_geom.interpolate(after).asPoint()
+        tx, ty = b.x() - a.x(), b.y() - a.y()
+        tangent_len = (tx * tx + ty * ty) ** 0.5
+        if tangent_len <= 1e-12:
+            return None
+        nx, ny = -ty / tangent_len, tx / tangent_len
+
+        closest = lower_geom.nearestPoint(upper_pt_geom).asPoint()
+        toward_x = closest.x() - upper_pt_geom.asPoint().x()
+        toward_y = closest.y() - upper_pt_geom.asPoint().y()
+        if toward_x * nx + toward_y * ny < 0:
+            nx, ny = -nx, -ny
+
+        rect = lower_geom.boundingBox()
+        ray_length = max(
+            1.0,
+            ((rect.width() ** 2 + rect.height() ** 2) ** 0.5) * 2.0,
+            (toward_x * toward_x + toward_y * toward_y) ** 0.5 * 2.0)
+        start = upper_pt_geom.asPoint()
+        ray_end = QgsPointXY(start.x() + nx * ray_length,
+                             start.y() + ny * ray_length)
+        ray = QgsGeometry.fromPolylineXY([
+            QgsPointXY(start.x(), start.y()), ray_end])
+        hits = ray.intersection(lower_geom)
+        if hits.isEmpty():
+            return None
+
+        hit_points = []
+        flat_type = QgsWkbTypes.flatType(hits.wkbType())
+        if flat_type == QgsWkbTypes.Point:
+            hit_points = [hits.asPoint()]
+        elif flat_type == QgsWkbTypes.MultiPoint:
+            hit_points = hits.asMultiPoint()
+        elif flat_type == QgsWkbTypes.GeometryCollection:
+            for part in hits.asGeometryCollection():
+                part_type = QgsWkbTypes.flatType(part.wkbType())
+                if part_type == QgsWkbTypes.Point:
+                    hit_points.append(part.asPoint())
+                elif part_type == QgsWkbTypes.MultiPoint:
+                    hit_points.extend(part.asMultiPoint())
+        if not hit_points:
+            return None
+        return min(hit_points, key=lambda pt: (
+            (pt.x() - start.x()) ** 2 + (pt.y() - start.y()) ** 2))
 
     def _create_bergshchirs(self, upper_layer, lower_layer, slope_id):
         """Create bergshchir hachure lines along the slope pair.
@@ -2855,6 +2920,14 @@ class _SlopeDigitizer:
             _debug('_create_bergshchirs: degenerate line length')
             return
 
+        upper_closed = self._is_closed_slope_line(upper_geom)
+        lower_closed = self._is_closed_slope_line(lower_geom)
+        if upper_closed != lower_closed:
+            _debug('_create_bergshchirs: only one slope line is closed; aborting')
+            return
+        is_closed = upper_closed and lower_closed
+        _debug(f'_create_bergshchirs: closed={is_closed}')
+
         line_features, dot_features, connectors = self._build_berg_samples(
             upper_geom, lower_geom, berg_dist, top_length, bottom_length)
         _debug(f'_create_bergshchirs: built {len(line_features)} line_features, {len(dot_features)} dot_features, {len(connectors)} connectors')
@@ -2887,6 +2960,19 @@ class _SlopeDigitizer:
                 line_features, dot_features, connectors = self._build_berg_samples(
                     upper_geom, lower_geom, berg_dist, top_length, bottom_length)
                 _debug('_create_bergshchirs: connectors crossed — lower line reversed')
+
+        if not is_closed:
+            def normal_endpoint(upper_pt_geom, dist):
+                point = self._normal_intersection(
+                    upper_geom, lower_geom, upper_pt_geom, dist, top_length)
+                return QgsGeometry.fromPointXY(point) if point is not None else None
+
+            line_features, dot_features, connectors = self._build_berg_samples(
+                upper_geom, lower_geom, berg_dist, top_length, bottom_length,
+                lower_endpoint_fn=normal_endpoint)
+            _debug(
+                f'_create_bergshchirs: open slope normal hits '
+                f'{len(connectors)} of {len(line_features)} samples')
 
         if line_features:
             if not line_layer.isEditable() and not line_layer.startEditing():
