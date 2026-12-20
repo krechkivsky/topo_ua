@@ -1687,23 +1687,29 @@ anywhere in QGIS and return global screen position."""
             self._collapsed = False
             self.stack.show()
             self.setFeatures(self._expanded_features)
-            # Відновити попередню розгорнуту ширину, або мінімальну де праве
-            # поле (SVG) дорівнює лівому полю (панель активностей).
+            # Зняти фіксацію ширини згорнутого стану й явно повернути
+            # ширину, збережену перед колапсом.
             target_width = self._saved_expanded_width
             if target_width is None or target_width < self._collapsed_width * 2:
                 target_width = self._collapsed_width * 2
-            self.setMinimumWidth(target_width)
+            self.setMinimumWidth(0)
             self.setMaximumWidth(self._expanded_max_width)
+            self.resize(target_width, self.height())
+            main_window = self._iface.mainWindow() if self._iface else None
+            if main_window is not None and hasattr(main_window, 'resizeDocks'):
+                main_window.resizeDocks(
+                    [self], [target_width],
+                    QtCore.Qt.Orientation.Horizontal)
             self._set_active_button(key)
         elif self._active_key == key:
             # Зберегти поточну розгорнуту ширину перед мінімізацією.
             if self.width() > self._collapsed_width:
                 self._saved_expanded_width = self.width()
+            self._collapsed = True
             self.stack.hide()
             self.setFeatures(QtWidgets.QDockWidget.DockWidgetFeature.NoDockWidgetFeatures)
             self.setMinimumWidth(self._collapsed_width)
             self.setMaximumWidth(self._collapsed_width)
-            self._collapsed = True
             self._set_active_button(key)
             return
         self._active_key = key
