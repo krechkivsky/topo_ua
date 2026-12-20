@@ -50,6 +50,14 @@ _SLOPE_CONFIG = {
     },
 }
 
+# Page 10.05 routes these named symbol groups to the slope digitizer.
+# Keep this keyed by the SVG layer name: SVG element IDs are presentation
+# details and may change when the page is reorganized.
+_SLOPE_GROUP_NAMES = {
+    '330 б) Укоси неукріплені': 'g9',
+    '331 б) Укоси укріплені': 'g10',
+}
+
 # Зворотне відображення: ім'я шару укосу → group_id (g9/g10)
 _SLOPE_LAYER_TO_GROUP = {}
 for _group_id, _config in _SLOPE_CONFIG.items():
@@ -788,11 +796,14 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             f'page_code={page_code} normative_id={normative_id} '
             f'section={section_number} group={group_id}')
 
-        # Slope digitizing for g9/g10 on page 10.5 — bypass normal layer creation
+        # Route named slope groups on page 10.5 to the dedicated digitizer.
         page_code_stripped = page_code.lstrip('0') or '0'
-        if section_number == 10 and page_code_stripped == '5' and group_id in ('g9', 'g10'):
-            _debug(f'_create_layer_for_group: ENTERING SLOPE DIGITIZING group={group_id}')
-            return self._start_slope_digitizing(group_id)
+        slope_type = _SLOPE_GROUP_NAMES.get(layer_name)
+        if section_number == 10 and page_code_stripped == '5' and slope_type:
+            _debug(
+                f'_create_layer_for_group: ENTERING SLOPE DIGITIZING '
+                f'name={layer_name} type={slope_type}')
+            return self._start_slope_digitizing(slope_type)
 
         existing = self._find_layer_by_name(layer_name)
         if existing is None:
