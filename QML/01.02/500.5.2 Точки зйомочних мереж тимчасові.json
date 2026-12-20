@@ -7,7 +7,7 @@
       "type": "string"
     },
     {
-      "name": "Позначка центру",
+      "name": "Висота м",
       "type": "string"
     }
   ]

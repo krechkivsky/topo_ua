@@ -178,6 +178,8 @@ def geometry_string_to_multi_zm_wkb(geometry_str):
 
 
 class TopoUaLayerManager:
+    GENERATED_LAYER_MIN_SCALE = 5000
+
     def __init__(self, iface, resource_root):
         self.iface = iface
         self.resource_root = Path(resource_root)
@@ -349,6 +351,7 @@ class TopoUaLayerManager:
             existing.setCustomProperty('topo_ua/scale_variant', scale)
             existing.setCustomProperty('topo_ua/resource_qml', str(qml_path))
             existing.setCustomProperty('topo_ua/gpkg_path', str(gpkg_path))
+            self._set_generated_layer_visibility(existing)
             try:
                 storage = LabelStorage(existing)
                 storage.ensure_table()
@@ -385,6 +388,7 @@ class TopoUaLayerManager:
             return None
         # Відновити правильну назву шару після завантаження стилю з QML
         stored_layer.setName(specification['name'])
+        self._set_generated_layer_visibility(stored_layer)
         self._embed_svg_markers(stored_layer)
         stored_layer.setCustomProperty('topo_ua/normative_id', normative_id)
         stored_layer.setCustomProperty('topo_ua/scale_variant', scale)
@@ -410,6 +414,13 @@ class TopoUaLayerManager:
             project.removeMapLayer(stored_layer.id())
             return None
         return stored_layer
+
+    @classmethod
+    def _set_generated_layer_visibility(cls, layer):
+        """Show plugin-generated layers at 1:5000 and more detailed scales."""
+        layer.setScaleBasedVisibility(True)
+        layer.setMinimumScale(cls.GENERATED_LAYER_MIN_SCALE)
+        layer.setMaximumScale(0)
 
     def _create_template_from_layer(
             self, project, page_number, group_id, scale, normative_id,

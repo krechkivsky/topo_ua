@@ -1,0 +1,10 @@
+{
+  "name": "308.1 Позначки висотні",
+  "geometry": "MultiPointZM",
+  "fields": [
+    {
+      "name": "Висота м",
+      "type": "string"
+    }
+  ]
+}

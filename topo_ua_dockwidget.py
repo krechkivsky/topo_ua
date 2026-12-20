@@ -2164,6 +2164,8 @@ class _SlopeDigitizer:
                     and layer.name() == name
                     and layer.customProperty('topo_ua/slope_layer') == 'true'):
                 _debug(f'_SlopeDigitizer: existing layer {name}')
+                self.dockwidget._layer_manager._set_generated_layer_visibility(
+                    layer)
                 self._ensure_slope_id_field(layer)
                 return layer
 
@@ -2201,6 +2203,8 @@ class _SlopeDigitizer:
         stored_layer.setCustomProperty('topo_ua/gpkg_path', str(gpkg_path))
 
         self._set_layer_style(stored_layer, name)
+        self.dockwidget._layer_manager._set_generated_layer_visibility(
+            stored_layer)
 
         project.addMapLayer(stored_layer)
         self.dockwidget._layer_manager._connect_layer(stored_layer)
@@ -2569,6 +2573,8 @@ class _SlopeDigitizer:
             if (isinstance(layer, QgsVectorLayer) and layer.isValid()
                     and layer.name() == name
                     and layer.customProperty('topo_ua/bergshchir') == kind):
+                self.dockwidget._layer_manager._set_generated_layer_visibility(
+                    layer)
                 return layer
 
         manager = self.dockwidget._layer_manager
@@ -2598,6 +2604,7 @@ class _SlopeDigitizer:
             manager._error(f'Постійний шар бергштрихів недоступний: {name}')
             return None
 
+        manager._set_generated_layer_visibility(layer)
         layer.setCustomProperty('topo_ua/bergshchir', kind)
         layer.setCustomProperty('topo_ua/gpkg_path', str(gpkg_path))
         if QgsWkbTypes.flatType(layer.wkbType()) == QgsWkbTypes.MultiLineString:
@@ -3033,6 +3040,8 @@ class _SlopeDigitizer:
                     and layer.name() == config.get('bbox_name', 'Обмежуюча область укосу')
                     and layer.customProperty('topo_ua/slope_bbox') == 'true'):
                 bbox_layer = layer
+                self.dockwidget._layer_manager._set_generated_layer_visibility(
+                    bbox_layer)
                 _debug(f'_build_bounding_polygon: found existing bbox layer: {layer.name()}')
                 break
 
@@ -3256,6 +3265,7 @@ class _SlopeDigitizer:
         _debug(f'_create_bbox_layer: fields count={layer.fields().count()}')
 
         layer.setCustomProperty('topo_ua/slope_bbox', 'true')
+        self.dockwidget._layer_manager._set_generated_layer_visibility(layer)
 
         # Style: semi-transparent gray fill, black thin outline
         fill_symbol = QgsFillSymbol.createSimple({
