@@ -48,6 +48,11 @@ _SLOPE_CONFIG = {
         'lower_name': '331.б).низ Укоси укріплені',
         'bbox_name': '331.б).Обмежуюча область укосу укріплений',
     },
+    'g16': {
+        'upper_name': '310.верх Обриви земляні',
+        'lower_name': '310.низ Обриви земляні',
+        'bbox_name': '310.Обмежуюча область обриву земляного',
+    },
 }
 
 # Page 10.05 routes these named symbol groups to the slope digitizer.
@@ -56,6 +61,7 @@ _SLOPE_CONFIG = {
 _SLOPE_GROUP_NAMES = {
     '330 б) Укоси неукріплені': 'g9',
     '331 б) Укоси укріплені': 'g10',
+    '310 Обриви земляні': 'g16',
 }
 
 # Зворотне відображення: ім'я шару укосу → group_id (g9/g10)
@@ -63,6 +69,14 @@ _SLOPE_LAYER_TO_GROUP = {}
 for _group_id, _config in _SLOPE_CONFIG.items():
     _SLOPE_LAYER_TO_GROUP[_config['upper_name']] = _group_id
     _SLOPE_LAYER_TO_GROUP[_config['lower_name']] = _group_id
+
+
+def _slope_flag_attr(group_id):
+    return {
+        'g9': 'unreinforced_slope_top_alone_GUID',
+        'g10': 'reinforced_slope_top_alone_GUID',
+        'g16': 'earth_cliff_top_alone_GUID',
+    }.get(group_id)
 
 DEBUG = True
 
@@ -381,6 +395,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         # Прапорці незавершених укосів (GUID верхньої лінії без пари нижньої)
         self.unreinforced_slope_top_alone_GUID = ''
         self.reinforced_slope_top_alone_GUID = ''
+        self.earth_cliff_top_alone_GUID = ''
 
         # Поточний об'єкт _SlopeDigitizer (двайтапове оцифрування укосу)
         self._slope_digitizer = None
@@ -799,7 +814,10 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
         # Route named slope groups on page 10.5 to the dedicated digitizer.
         page_code_stripped = page_code.lstrip('0') or '0'
         slope_type = _SLOPE_GROUP_NAMES.get(layer_name)
-        if section_number == 10 and page_code_stripped == '5' and slope_type:
+        slope_page_matches = (
+            (slope_type == 'g16' and page_code_stripped == '1')
+            or (slope_type in ('g9', 'g10') and page_code_stripped == '5'))
+        if section_number == 10 and slope_page_matches:
             _debug(
                 f'_create_layer_for_group: ENTERING SLOPE DIGITIZING '
                 f'name={layer_name} type={slope_type}')
@@ -869,11 +887,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             return
 
         for group_id, config in _SLOPE_CONFIG.items():
-            flag_attr = (
-                'unreinforced_slope_top_alone_GUID'
-                if group_id == 'g9'
-                else 'reinforced_slope_top_alone_GUID'
-            )
+            flag_attr = _slope_flag_attr(group_id)
 
             upper_layer = None
             lower_layer = None
@@ -909,11 +923,9 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
 
     def cancel_unfinished_slope(self, group_id):
         """Explicitly cancel an unfinished slope operation for the given type."""
-        flag_attr = (
-            'unreinforced_slope_top_alone_GUID'
-            if group_id == 'g9'
-            else 'reinforced_slope_top_alone_GUID'
-        )
+        flag_attr = _slope_flag_attr(group_id)
+        if flag_attr is None:
+            return False
         guid = getattr(self, flag_attr, '')
         if not guid:
             return False
@@ -945,8 +957,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             self._slope_digitizer._cleanup()
             self._slope_digitizer = None
 
-        slope_type = (
-            'неукріплений' if group_id == 'g9' else 'укріплений')
+        slope_type = self._slope_type_label(group_id)
         _debug(f'Створення укосу {slope_type} скасовано. '
                f'Верхня лінія видалена.')
         return True
@@ -1016,7 +1027,7 @@ class TopoUaDockWidget(QtWidgets.QDockWidget):
             self._map_tool_set_guard = False
 
     def _start_slope_digitizing(self, group_id):
-        """Start two-step slope line digitizing for g9/g10 groups (page 10.5)."""
+        """Start paired boundary digitizing for slopes and earth cliffs."""
         _debug(f'_start_slope_digitizing: group={group_id}')
         self._slope_digitizer = _SlopeDigitizer(self, group_id)
         if not self._slope_digitizer.start():
@@ -2097,11 +2108,7 @@ class _SlopeDigitizer:
     @property
     def _top_alone_flag_attr(self):
         """Return the flag attribute name on the dockwidget for this slope type."""
-        return (
-            'unreinforced_slope_top_alone_GUID'
-            if self.group_id == 'g9'
-            else 'reinforced_slope_top_alone_GUID'
-        )
+        return _slope_flag_attr(self.group_id)
 
     def _get_top_alone_guid(self):
         return getattr(self.dockwidget, self._top_alone_flag_attr, '')
@@ -2126,8 +2133,7 @@ class _SlopeDigitizer:
         # Block if an unfinished slope of this type already exists
         existing_guid = self._get_top_alone_guid()
         if existing_guid:
-            slope_type = (
-                'неукріплений' if self.group_id == 'g9' else 'укріплений')
+            slope_type = self._slope_type_label(self.group_id)
             QMessageBox.warning(
                 None, 'topo_ua',
                 f'Не можна створити новий укіс {slope_type}: '
@@ -2146,8 +2152,7 @@ class _SlopeDigitizer:
             return False
 
         # Notify user about selected slope type and need to trace upper line
-        slope_type = (
-            'неукріплений' if self.group_id == 'g9' else 'укріплений')
+        slope_type = self._slope_type_label(self.group_id)
         _debug(f'Вибрано укіс {slope_type}. '
                f'Обведіть лінію верху укосу послідовним обходом точок '
                f'(ЛКМ по кожній точці від першої до останньої).')
@@ -2222,9 +2227,14 @@ class _SlopeDigitizer:
     def _set_layer_style(self, layer, name):
         """Set line style based on name: upper=solid, lower=dot."""
         is_upper = 'верх' in name.lower()
+        if self.group_id == 'g16' and not is_upper:
+            symbol = QgsLineSymbol.createSimple({'line_style': 'no'})
+            layer.renderer().setSymbol(symbol)
+            layer.triggerRepaint()
+            return
         if is_upper:
             symbol = QgsLineSymbol.createSimple({
-                'color': '0,0,0',
+                'color': '167,116,54' if self.group_id == 'g16' else '0,0,0',
                 'width': '0.2',
                 'line_style': 'solid',
             })
@@ -2535,9 +2545,17 @@ class _SlopeDigitizer:
 
     @staticmethod
     def _slope_type_label(group_id):
-        return 'неукріплений' if group_id == 'g9' else 'укріплений'
+        return {
+            'g9': 'неукріплений',
+            'g10': 'укріплений',
+            'g16': 'земляний обрив',
+        }.get(group_id, 'укіс')
 
     def _berg_layer_name(self, kind):
+        if self.group_id == 'g16':
+            if kind == 'line':
+                return '310.бергштрихи Обриви земляні'
+            return '310.точки бергштрихів Обриви земляні'
         prefix = '330' if self.group_id == 'g9' else '331'
         slope_type = 'неукріплені' if self.group_id == 'g9' else 'укріплені'
         if kind == 'line':
@@ -2608,8 +2626,9 @@ class _SlopeDigitizer:
         layer.setCustomProperty('topo_ua/bergshchir', kind)
         layer.setCustomProperty('topo_ua/gpkg_path', str(gpkg_path))
         if QgsWkbTypes.flatType(layer.wkbType()) == QgsWkbTypes.MultiLineString:
+            color = '167,116,54' if self.group_id == 'g16' else '0,0,0'
             layer.renderer().setSymbol(QgsLineSymbol.createSimple({
-                'color': '0,0,0', 'width': str(LINE_WIDTH_MM),
+                'color': color, 'width': str(LINE_WIDTH_MM),
                 'line_style': 'solid',
             }))
         else:
@@ -2759,10 +2778,13 @@ class _SlopeDigitizer:
             if seg_len > eps:
                 ux = dx / seg_len
                 uy = dy / seg_len
-                hlen = seg_len * 0.9 if index % 2 == 0 else seg_len * 0.3
+                if self.group_id == 'g16':
+                    hlen = seg_len
+                else:
+                    hlen = seg_len * 0.9 if index % 2 == 0 else seg_len * 0.3
                 # Бергштрих починається на верхній лінії (upper_pt) і нахиляється
                 # до нижньої лінії на 90% (довгий) або 30% (короткий) відрізка.
-                is_short = index % 2 == 1
+                is_short = self.group_id != 'g16' and index % 2 == 1
                 p1 = upper_pt
                 p2 = QgsPointXY(upper_pt.x() + ux * hlen, upper_pt.y() + uy * hlen)
                 # Create line string with Z/M from upper_pt
@@ -3334,8 +3356,7 @@ class _SlopeDigitizer:
         self._set_top_alone_guid('')
         self._cleanup()
 
-        slope_type = (
-            'неукріплений' if self.group_id == 'g9' else 'укріплений')
+        slope_type = self._slope_type_label(self.group_id)
         _debug(f'Створення укосу {slope_type} скасовано. '
                f'Верхня лінія видалена.')
 
