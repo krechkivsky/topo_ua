@@ -1,5 +1,5 @@
 {
   "name": "19 Будинки зруйновані та напівзруйновані",
-  "geometry": "PolygonZM",
+  "geometry": "MultiPolygonZM",
   "fields": []
 }

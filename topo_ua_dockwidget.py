@@ -96,7 +96,7 @@ BERG_DIST_KEY = 'berg_dist'
 BERG_DIST_DEFAULT = 2.0
 BERG_DIST_MIN = 1.0
 BERG_DIST_MAX = 3.0
-LINE_WIDTH_MM = 0.1
+LINE_WIDTH_MM = 0.2
 DOT_DIAMETER_MM = 0.2
 
 
@@ -2599,6 +2599,14 @@ class _SlopeDigitizer:
                     and layer.customProperty('topo_ua/bergshchir') == kind):
                 self.dockwidget._layer_manager._set_generated_layer_visibility(
                     layer)
+                if kind == 'true':
+                    color = '167,116,54' if self.group_id == 'g16' else '0,0,0'
+                    layer.renderer().setSymbol(QgsLineSymbol.createSimple({
+                        'color': color,
+                        'width': str(LINE_WIDTH_MM),
+                        'line_style': 'solid',
+                    }))
+                    layer.triggerRepaint()
                 return layer
 
         manager = self.dockwidget._layer_manager

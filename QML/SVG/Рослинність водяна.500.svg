@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="2.6mm"
+   height="1.6mm"
+   viewBox="0 0 2.6 1.6"
+   version="2.0"
+   id="svg1"
+   inkscape:version="1.5-dev (5ebced1, 2026-11-26, custom)"
+   sodipodi:docname="Рослинність водяна.500.svg"
+   standalone="no"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="mm"
+     inkscape:zoom="32"
+     inkscape:cx="4.59375"
+     inkscape:cy="4.453125"
+     inkscape:window-width="1280"
+     inkscape:window-height="770"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="layer1" />
+  <defs
+     id="defs1" />
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1">
+    <path
+       id="path56261"
+       d="M 0.08023216,-0.01748591 C 0.12322216,0.0337869 0.4823825,0.6853981 0.48136333,1.5962152 l -0.13247117,0.00235 c 0.0202406,-0.74826028 -0.343885,-1.50148775 -0.357318,-1.51656672 l 0.08866,-0.09951684"
+       style="fill:#001522;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.316279"
+       sodipodi:nodetypes="ccccc" />
+    <path
+       id="path56262"
+       d="m 1.0930792,0.81299659 h 2.99e-4 c 0.0018,-0.0264 0.0194,-0.23451 0.117912,-0.41543 0.09672,-0.19796 0.333138,-0.36246 0.677023,-0.18681 h 0.0053 l 0.0053,0.003 -0.03761,0.0558 -0.0027,0.006 0.0403,-0.0588 0.01075,0.005 0.03224,0.0195 c 0.02956,0.0167 0.07253,0.0363 0.120897,0.0474 0.09582,0.0242 0.203883,0.0272 0.307765,-0.0521 l 0.090767,-0.21302255 0.125354,2.0255e-4 -0.104778,0.27881 -0.05911,-0.0239 0.0015,0.002 0.05762,0.0217 -0.008,0.0167 -0.01075,0.0112 c -0.277615,0.22181 -0.575529,0.031 -0.628366,-0.004 l -2.98e-4,6.2e-4 c -0.303586,-0.13383 -0.41911,-0.0251 -0.513141,0.13383 -0.04299,0.0781 -0.06985,0.17008 -0.08328,0.24257 -0.008,0.0363 -0.01344,0.0669 -0.01612,0.0892 l -0.0027,0.0251 v 0.005 l -0.08418,-0.005 0.08418,0.0112 -0.0618,-0.009 0.0618,0.003 v 0.005 L 1.1158983,1.6041285 0.99626316,1.6028967 1.0929832,0.81106659"
+       style="fill:#001522;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.3041"
+       sodipodi:nodetypes="cccccccccccccccccccccccccccccccccccc" />
+  </g>
+</svg>

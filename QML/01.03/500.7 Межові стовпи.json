@@ -1,5 +1,5 @@
 {
   "name": "7 Межові стовпи",
-  "geometry": "Point",
+  "geometry": "MultiPointZM",
   "fields": []
 }
